@@ -1,0 +1,57 @@
+% Kvantizacija INT8: umerjanje in ena konvolucijska plast s lestvicami.
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[slovene]{babel}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,calc,positioning}
+
+\definecolor{ink}{RGB}{35,35,35}
+\definecolor{mut}{RGB}{110,110,110}
+\definecolor{cI}{RGB}{200,218,244}    % INT8
+\definecolor{cA}{RGB}{214,200,236}    % INT32
+\definecolor{cF}{RGB}{250,222,196}    % računanje v plavajoči vejici
+\definecolor{cN}{RGB}{236,236,232}
+
+\tikzset{
+  every node/.style={font=\sffamily\scriptsize, text=ink},
+  box/.style={draw=ink!75, line width=0.45pt, rounded corners=1.5pt, inner sep=3pt, align=center},
+  flow/.style={-{Stealth[length=4pt]}, line width=0.55pt, color=ink!80},
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+% ================================================================ umerjanje
+\node[box, fill=cN, minimum width=11.2cm, text width=10.8cm] (cal) at (5.6,0.35)
+  {\textbf{Umerjanje (enkrat):} 200 slik COCO $\rightarrow$ prehod v FP32 $\rightarrow$ 99,99.\ percentil $|x|$ izhoda vsake plasti ($p_l$)
+   $\rightarrow$ lestvica $s_l = p_l/127$ $\rightarrow$ datoteka z lestvicami (ob cfg)};
+
+% ================================================================ ena plast, zgornja vrstica
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,-0.85) {Ena konvolucijska plast v INT8};
+\node[box, fill=cI, minimum width=2.7cm] (xq) at (1.45,-1.85) {vhod $x_q$ (INT8)\\lestvica $s_x$};
+\node[box, fill=cI, minimum width=2.7cm] (wq) at (1.45,-3.0) {uteži $w_q$ (INT8)\\$s_w=\max|w|/127$};
+\node[box, fill=cA, minimum width=2.9cm, minimum height=1.55cm] (mma) at (5.2,-2.42) {tenzorska jedra\\$\mathrm{INT8}\times\mathrm{INT8}$\\$\rightarrow$ vsota v INT32};
+\node[box, fill=cF, minimum width=3.3cm, minimum height=1.55cm] (epi) at (9.2,-2.42) {epilog (CUTLASS)\\$v=\alpha\cdot\mathrm{acc}+b_q$\\$\alpha=s_x\,s_w/s_y$};
+\draw[flow] (xq.east) -- ($(mma.west)+(0,0.4)$);
+\draw[flow] (wq.east) -- ($(mma.west)+(0,-0.4)$);
+\draw[flow] (mma) -- (epi);
+
+% ================================================================ spodnja vrstica (od desne proti levi)
+\node[box, fill=cF, minimum width=3.3cm] (lk) at (9.2,-4.5) {leaky ReLU\\$v<0:\; v\leftarrow0{,}1\,v$};
+\node[box, fill=cF, minimum width=2.9cm] (cl) at (5.2,-4.5) {zaokroži in nasiti\\na $[-128,\,127]$};
+\node[box, fill=cI, minimum width=2.7cm] (yq) at (1.45,-4.5) {izhod $y_q$ (INT8)\\lestvica $s_y$};
+\draw[flow] (epi.south) -- (lk.north);
+\draw[flow] (lk) -- (cl);
+\draw[flow] (cl) -- (yq);
+
+% ================================================================ opombe
+\node[anchor=north west, align=left, text width=11.0cm] at (0,-5.35) {%
+  \textbf{Ostale plasti} ohranijo lestvico vira: maxpool, povečava in route le premikajo cela števila. Vsi viri ene združitve
+  (route) morajo imeti \emph{isto} lestvico (v tem modelu plasti 8 in 18), ker se vrednosti kopirajo brez preračunanja.\\[3pt]
+  \textbf{Prva plast} računa v celih številih (vhod $=$ piksel$\,/\,127$, konstantni pomnilnik z utežmi $w_q$).
+  \textbf{Glavi} vrneta surove vrednosti INT8; sigmoido uporabi šele dekodirnik, ker ena lestvica ne more zajeti
+  surovih $w,h$ in verjetnosti.};
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,58 @@
+% Zlivanje jeder: pomnilniški promet prve plasti (konvolucija + bias + leaky + maxpool), izračunan iz oblik tenzorjev.
+% A = 416*416*16*2 B = 5,54 MB; promet brez zlivanja 4A + C = 23,5 MB, z zlivanjem C = 1,38 MB (17-krat) (izhod konvolucije v FP16), C = 208*208*16*2 B = 1,38 MB (izhod po združevanju).
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[slovene]{babel}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,calc,positioning}
+
+\definecolor{ink}{RGB}{35,35,35}
+\definecolor{mut}{RGB}{110,110,110}
+\definecolor{cK}{RGB}{200,218,244}
+\definecolor{cT}{RGB}{250,222,196}
+\definecolor{cF}{RGB}{205,232,204}
+\definecolor{cD}{RGB}{236,236,232}
+
+\tikzset{
+  every node/.style={font=\sffamily\scriptsize, text=ink},
+  kern/.style={draw=ink!75, line width=0.45pt, rounded corners=1.5pt, fill=cK, minimum width=3.3cm, minimum height=0.62cm, inner sep=2pt, align=center},
+  ten/.style={draw=ink!75, line width=0.45pt, fill=cT, minimum width=3.3cm, minimum height=0.5cm, inner sep=2pt, align=center},
+  rd/.style={-{Stealth[length=4pt]}, line width=0.55pt, color=ink!80},
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+% ---------------------------------------------------------------- brez zlivanja
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,0.85) {brez zlivanja: 3 jedra};
+\node[kern] (k1) at (1.9,0) {konvolucija};
+\node[ten, anchor=north] (a1) at ($(k1.south)+(0,-0.55)$) {$A$: $416{\times}416{\times}16$};
+\node[kern, anchor=north] (k2) at ($(a1.south)+(0,-0.55)$) {bias + leaky};
+\node[ten, anchor=north] (a2) at ($(k2.south)+(0,-0.55)$) {$A$: $416{\times}416{\times}16$};
+\node[kern, anchor=north] (k3) at ($(a2.south)+(0,-0.55)$) {maxpool $2{\times}2$};
+\node[ten, anchor=north, fill=cF] (c1) at ($(k3.south)+(0,-0.55)$) {$C$: $208{\times}208{\times}16$};
+
+\draw[rd] (k1.south) -- node[right=2pt, text=mut] {zapis 5,5} (a1.north);
+\draw[rd] (a1.south) -- node[right=2pt, text=mut] {branje 5,5} (k2.north);
+\draw[rd] (k2.south) -- node[right=2pt, text=mut] {zapis 5,5} (a2.north);
+\draw[rd] (a2.south) -- node[right=2pt, text=mut] {branje 5,5} (k3.north);
+\draw[rd] (k3.south) -- node[right=2pt, text=mut] {zapis 1,4} (c1.north);
+
+% ---------------------------------------------------------------- zlito
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (6.4,0.85) {zlito: 1 jedro};
+\node[kern, minimum height=1.55cm] (kf) at (8.3,-0.9) {konvolucija\\+ bias + leaky\\+ maxpool\\\textcolor{mut}{vmesni rezultat ostane}\\\textcolor{mut}{v registrih}};
+\node[ten, anchor=north, fill=cF] (cf) at ($(kf.south)+(0,-0.55)$) {$C$: $208{\times}208{\times}16$};
+\draw[rd] (kf.south) -- node[right=2pt, text=mut] {zapis 1,4} (cf.north);
+
+% ---------------------------------------------------------------- vsote
+\node[anchor=west, align=left] at (0,-7.0) {promet vmesnih tenzorjev: \textbf{23,5 MB}\\
+  \textcolor{mut}{$4\cdot5{,}54+1{,}38$ (zapisi in branja)}};
+\node[anchor=west, align=left] at (6.4,-7.0) {\textbf{1,4 MB}\\
+  \textcolor{mut}{17-krat manj}};
+\node[anchor=west, text=mut, align=left, text width=11.2cm] at (0,-7.95)
+  {Vrednosti v MB so izračunane iz oblik tenzorjev v FP16 (2 B na število) in veljajo za eno sličico. Branje vhodne slike
+   ($\approx$\,1 MB) je pri obeh enako in je izpuščeno.};
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,25 @@
+\chapter{Sklepne ugotovitve}
+\label{pog:sklep}
+
+\opomba{Navodila 2.1: začnite z odstavkom, kaj je bilo narejeno in kaj so glavni prispevki;
+nato nekaj odstavkov o pomenu, možni uporabi in o tem, kaj bi bilo mogoče še narediti.
+Okvirno 2–3 strani.}
+
+\section{Povzetek opravljenega dela}
+\opomba{Odgovor na raziskovalno vprašanje iz uvoda s ključnimi številkami.}
+
+\section{Ugotovitve}
+\opomba{
+\begin{itemize}
+  \item Specializacija se izplača: prepustnost v $2\,\%$ okolju TensorRT in $6\,\%$ nižja energija na sličico z ročno izdelanim pogonom.
+  \item Največji prihranki niso bili algoritemski, temveč razumevanje platforme
+        (upravljani pomnilnik); orodja za profiliranje jeder jih ne pokažejo.
+  \item Pri fiksni hitrosti je pogon le še majhen del porabe; ostalo je mirovna poraba
+        naprave.
+\end{itemize}}
+
+\section{Nadaljnje delo}
+\opomba{INT8 s skalami po kanalu in natančnejšim umerjanjem; drugi modeli (YOLOv4-tiny,
+YOLOv7-tiny) kot preverjanje posploševanja; zlivanje čez meje plasti oziroma trajno jedro
+\eng{persistent kernel, megakernel}; samodejna generacija specializiranih jeder (tudi z
+jezikovnimi modeli) s preverjanjem pravilnosti; binarne mreže na FPGA.}

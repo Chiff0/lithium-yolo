@@ -10,11 +10,30 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdint>
+#include <iterator>
 
 
 using act_t = lithium::act_t;
 
-#ifdef LITHIUM_HALF
+#if defined(LITHIUM_INT8)
+static constexpr cudaDataType act_type{CUDA_R_8I};
+
+// INT8 kernels work in quantised units: maxpool, upsample and concat keep the
+// scale of their input, so ld/st only convert and saturate. Layer 0 rescales
+// through layer_0_q = {input scale * weight scale, 1 / output scale}.
+__device__ inline float ld(act_t v) { return v; }
+__device__ inline act_t st(float v)
+{
+    return static_cast<act_t>(__float2int_rn(fminf(fmaxf(v, -128.0f), 127.0f)));
+}
+
+__constant__ float layer_0_q[2];
+using l0_t = int;
+__device__ inline l0_t ld0(act_t v) { return v; }
+__device__ inline float real0(l0_t acc) { return acc * layer_0_q[0]; }
+__device__ inline float quant0(float v) { return v * layer_0_q[1]; }
+#elif defined(LITHIUM_HALF)
 static constexpr cudaDataType act_type{CUDA_R_16F};
 
 __device__ inline float ld(act_t v) { return __half2float(v); }
@@ -26,13 +45,41 @@ __device__ inline float ld(act_t v) { return v; }
 __device__ inline act_t st(float v) { return v; }
 #endif
 
+#ifndef LITHIUM_INT8
+using l0_t = float;
+__device__ inline l0_t ld0(act_t v) { return ld(v); }
+__device__ inline float real0(l0_t acc) { return acc; }
+__device__ inline float quant0(float v) { return v; }
+#endif
+__device__ inline l0_t max0(l0_t a, l0_t b) { return a > b ? a : b; }
 
-static void* upload(const float* source, std::size_t count, bool half)
+enum class Kind { f32, f16, s8_weight, s8_act };
+
+
+[[maybe_unused]] static std::int8_t quantize(float v, float scale)
+{
+    return static_cast<std::int8_t>(std::fmin(std::fmax(std::nearbyint(v / scale), -128.0f), 127.0f));
+}
+
+[[maybe_unused]] static float weight_scale(const float* source, std::size_t count)
+{
+    float peak{0.0f};
+    for (std::size_t i{0}; i < count; ++i)
+    {
+        peak = std::fmax(peak, std::fabs(source[i]));
+    }
+    return peak > 0.0f ? peak / 127.0f : 1.0f;
+}
+
+// scale: the quantisation scale for s8_act; for s8_weight it is computed here
+// (per tensor, max |w| / 127) and returned through it
+static void* upload(const float* source, std::size_t count, Kind kind, float& scale)
 {
     std::vector<__half> staging{};
+    std::vector<std::int8_t> quantized{};
     const void* from{source};
     std::size_t bytes{count * sizeof(float)};
-    if (half)
+    if (kind == Kind::f16)
     {
         staging.resize(count);
         for (std::size_t i{0}; i < count; ++i)
@@ -42,6 +89,22 @@ static void* upload(const float* source, std::size_t count, bool half)
         from = staging.data();
         bytes = count * sizeof(__half);
     }
+#ifdef LITHIUM_INT8
+    if (kind == Kind::s8_weight || kind == Kind::s8_act)
+    {
+        if (kind == Kind::s8_weight)
+        {
+            scale = weight_scale(source, count);
+        }
+        quantized.resize(count);
+        for (std::size_t i{0}; i < count; ++i)
+        {
+            quantized[i] = quantize(source[i], scale);
+        }
+        from = quantized.data();
+        bytes = count;
+    }
+#endif
 
     void* device{nullptr};
     const cudaError_t allocated{cudaMalloc(&device, bytes)};
@@ -107,7 +170,7 @@ __global__ void im2col(const act_t* in, act_t* out,
 }
 
 
-__constant__ float layer_0_w[16 * 3 * 3 * 3];
+__constant__ l0_t layer_0_w[16 * 3 * 3 * 3];
 __constant__ float layer_0_b[16];
 
 __global__ void layer_0_conv(const act_t* in, act_t* out, int H, int W)
@@ -127,11 +190,7 @@ __global__ void layer_0_conv(const act_t* in, act_t* out, int H, int W)
 
     int x{idx % W}, y{idx / W};
 
-    float acc[16]{};
-
-    #pragma unroll
-    for (int k{}; k < 16; ++k)
-        acc[k] = layer_0_b[k];
+    l0_t acc[16]{};
     
 
     #pragma unroll
@@ -153,7 +212,7 @@ __global__ void layer_0_conv(const act_t* in, act_t* out, int H, int W)
             #pragma unroll
             for (int c{}; c < C; ++c)
             {
-                float t{ld(in[(iy * W + ix) * C + c])};
+                l0_t t{ld0(in[(iy * W + ix) * C + c])};
                 #pragma unroll
                 for (int k{}; k < 16; ++k)
                     acc[k] += t * layer_0_w[((k * 3 + r) * 3 + s) * C + c];
@@ -163,7 +222,10 @@ __global__ void layer_0_conv(const act_t* in, act_t* out, int H, int W)
 
     #pragma unroll
     for (int k{}; k < 16; ++k)
-        out[(y * W + x) * 16 + k] = st(acc[k] < 0.0f ? 0.1f * acc[k] : acc[k]);
+    {
+        float v{real0(acc[k]) + layer_0_b[k]};
+        out[(y * W + x) * 16 + k] = st(quant0(v < 0.0f ? 0.1f * v : v));
+    }
 }
 
 __global__ void layer_0_conv_maxpool(const act_t* in, act_t* out, int H, int W)
@@ -186,7 +248,7 @@ __global__ void layer_0_conv_maxpool(const act_t* in, act_t* out, int H, int W)
     int px{idx % (W / 2)}, py{idx / (W / 2)};
     int x{px * 2}, y{py * 2}; // top left conv pixel of the 2x2 pool window
 
-    float acc1[16]{}, acc2[16]{}, acc3[16]{}, acc4[16]{};
+    l0_t acc1[16]{}, acc2[16]{}, acc3[16]{}, acc4[16]{};
 
     #pragma unroll
     for (int r{}; r < 3; ++r)
@@ -207,15 +269,15 @@ __global__ void layer_0_conv_maxpool(const act_t* in, act_t* out, int H, int W)
             #pragma unroll
             for (int c{}; c < C; ++c)
             {
-                float t1{(y1ok && x1ok) ? ld(in[(iy1 * W + ix1) * C + c]) : 0.0f};
-                float t2{(y1ok && x2ok) ? ld(in[(iy1 * W + ix2) * C + c]) : 0.0f};
-                float t3{(y2ok && x1ok) ? ld(in[(iy2 * W + ix1) * C + c]) : 0.0f};
-                float t4{(y2ok && x2ok) ? ld(in[(iy2 * W + ix2) * C + c]) : 0.0f};
+                l0_t t1{(y1ok && x1ok) ? ld0(in[(iy1 * W + ix1) * C + c]) : l0_t{}};
+                l0_t t2{(y1ok && x2ok) ? ld0(in[(iy1 * W + ix2) * C + c]) : l0_t{}};
+                l0_t t3{(y2ok && x1ok) ? ld0(in[(iy2 * W + ix1) * C + c]) : l0_t{}};
+                l0_t t4{(y2ok && x2ok) ? ld0(in[(iy2 * W + ix2) * C + c]) : l0_t{}};
 
                 #pragma unroll
                 for (int k{}; k < 16; ++k)
                 {
-                    float wk{layer_0_w[((k * 3 + r) * 3 + s) * C + c]};
+                    l0_t wk{layer_0_w[((k * 3 + r) * 3 + s) * C + c]};
                     acc1[k] += t1 * wk;
                     acc2[k] += t2 * wk;
                     acc3[k] += t3 * wk;
@@ -229,12 +291,9 @@ __global__ void layer_0_conv_maxpool(const act_t* in, act_t* out, int H, int W)
     #pragma unroll
     for (int k{}; k < 16; ++k)
     {
-        float hi{acc1[k]};
-        hi = fmaxf(hi, acc2[k]);
-        hi = fmaxf(hi, acc3[k]);
-        hi = fmaxf(hi, acc4[k]);
-        hi += layer_0_b[k];
-        out[(py * (W / 2) + px) * 16 + k] = st(hi < 0.0f ? 0.1f * hi : hi);
+        l0_t m{max0(max0(acc1[k], acc2[k]), max0(acc3[k], acc4[k]))};
+        float hi{real0(m) + layer_0_b[k]};
+        out[(py * (W / 2) + px) * 16 + k] = st(quant0(hi < 0.0f ? 0.1f * hi : hi));
     }
 }
 
@@ -436,11 +495,21 @@ namespace lithium
         {
             cutlass = cutlass_create();
         }
-        if (!layer.spec.batch_norm
-            && cutlass_conv(cutlass, layer, in, out, weights_for(layer), half_bias_for(layer), stream))
+        const void* weights{weights_for(layer)};
+        const void* bias{half_bias_for(layer, out.scale)};
+#ifdef LITHIUM_INT8
+        const float alpha{in.scale * last_weight_scale / out.scale};
+#else
+        const float alpha{1.0f};
+#endif
+        if (!layer.spec.batch_norm && cutlass_conv(cutlass, layer, in, out, weights, bias, alpha, stream))
         {
             return true;
         }
+#endif
+#ifdef LITHIUM_INT8
+        std::fprintf(stderr, "int8: no CUTLASS kernel for conv %dx%dx%d -> %d\n", in.c, in.h, in.w, out.c);
+        std::abort();
 #endif
         
         int threads{256};
@@ -467,7 +536,7 @@ namespace lithium
         if (is_layer_0(layer, in, out))
         {
             int threads{256};
-            upload_layer_0(layer);
+            upload_layer_0(layer, in.scale, out.scale);
             layer_0_conv<<<ceil_div(out.h * out.w, threads), threads, 0, stream>>>(in.data, out.data, out.h, out.w);
             return;
         }
@@ -510,7 +579,7 @@ namespace lithium
             && conv_out.h % 2 == 0 && conv_out.w % 2 == 0)
         {
             int threads{256};
-            upload_layer_0(conv);
+            upload_layer_0(conv, in.scale, pool_out.scale);
             layer_0_conv_maxpool<<<ceil_div(pool_out.h * pool_out.w, threads), threads, 0, stream>>>(
                 in.data, pool_out.data, conv_out.h, conv_out.w);
             return;
@@ -602,7 +671,12 @@ namespace lithium
         {
             std::fprintf(stderr, "download: %s\n", cudaGetErrorString(status));
         }
+#ifdef LITHIUM_INT8
+        std::transform(staging.begin(), staging.end(), host,
+                       [scale = device.scale](act_t v) { return v * scale; });
+#else
         std::transform(staging.begin(), staging.end(), host, lithium::to_float);
+#endif
     }
 
     Tensor GPUBackend::stage(const Tensor& input)
@@ -650,7 +724,14 @@ namespace lithium
         int blocks{ceil_div(len, threads)};
         int entries{5 + layer.spec.yolo_classes};
         int used{static_cast<int>(layer.spec.yolo_mask.size()) * entries};
+#ifdef LITHIUM_INT8
+        // one INT8 scale cannot hold both the raw w, h logits and probabilities,
+        // so the INT8 build hands the raw head values on and decodes them on the host
+        (void)blocks; (void)used;
+        cudaMemcpyAsync(out.data, in.data, sizeof(act_t) * in.count(), cudaMemcpyDeviceToDevice, stream);
+#else
         apply_sigmoid<<<blocks, threads, 0, stream>>>(in.data, out.data, len, out.c, entries, used);
+#endif
         
     }
 
@@ -663,7 +744,8 @@ namespace lithium
         }
     }
 
-    void GPUBackend::upload_layer_0(const NetworkLayer& layer)
+    void GPUBackend::upload_layer_0(const NetworkLayer& layer, [[maybe_unused]] float in_scale,
+                                    [[maybe_unused]] float out_scale)
     {
         const float* src{layer.weights.weights.data()};
         if (layer_0_uploaded == src)
@@ -671,7 +753,22 @@ namespace lithium
             return;
         }
         sync();
+#ifdef LITHIUM_INT8
+        const float w_scale{weight_scale(src, 16 * 3 * 3 * 3)};
+        l0_t weights[16 * 3 * 3 * 3];
+        for (std::size_t i{0}; i < std::size(weights); ++i)
+        {
+            weights[i] = quantize(src[i], w_scale);
+        }
+        const float q[2]{in_scale * w_scale, 1.0f / out_scale};
+        cudaError_t status{cudaMemcpyToSymbol(layer_0_w, weights, sizeof(layer_0_w), 0, cudaMemcpyHostToDevice)};
+        if (status == cudaSuccess)
+        {
+            status = cudaMemcpyToSymbol(layer_0_q, q, sizeof(q), 0, cudaMemcpyHostToDevice);
+        }
+#else
         cudaError_t status{cudaMemcpyToSymbol(layer_0_w, src, sizeof(layer_0_w), 0, cudaMemcpyDefault)};
+#endif
         if (status == cudaSuccess)
         {
             status = cudaMemcpyToSymbol(layer_0_b, layer.weights.biases.data(), sizeof(layer_0_b), 0, cudaMemcpyDefault);
@@ -684,11 +781,12 @@ namespace lithium
         layer_0_uploaded = src;
     }
 
-    const void* GPUBackend::device_copy(const float* key, std::size_t count, bool half)
+    const void* GPUBackend::device_copy(const float* key, std::size_t count, int kind, float* scale)
     {
         for (const DeviceCopy& entry : device_copies)
         {
-            if (entry.key != key || entry.half != half)
+            if (entry.key != key || entry.kind != kind || (scale != nullptr && kind == static_cast<int>(Kind::s8_act)
+                                                         && entry.scale != *scale))
             {
                 continue;
             }
@@ -699,32 +797,49 @@ namespace lithium
                              static_cast<const void*>(key), entry.count, count);
                 std::abort();
             }
+            if (scale != nullptr)
+            {
+                *scale = entry.scale;
+            }
             return entry.data;
         }
         sync();
-        void* copy{upload(key, count, half)};
-        device_copies.push_back({key, copy, count, half});
+        float s{scale != nullptr ? *scale : 1.0f};
+        void* copy{upload(key, count, static_cast<Kind>(kind), s)};
+        device_copies.push_back({key, copy, count, kind, s});
+        if (scale != nullptr)
+        {
+            *scale = s;
+        }
         return copy;
     }
 
     const void* GPUBackend::weights_for(const NetworkLayer& layer)
     {
-#ifdef LITHIUM_HALF
-        constexpr bool half{true};
+#if defined(LITHIUM_INT8)
+        constexpr Kind kind{Kind::s8_weight};
+#elif defined(LITHIUM_HALF)
+        constexpr Kind kind{Kind::f16};
 #else
-        constexpr bool half{false};
+        constexpr Kind kind{Kind::f32};
 #endif
-        return device_copy(layer.weights.weights.data(), layer.weights.weights.size(), half);
+        return device_copy(layer.weights.weights.data(), layer.weights.weights.size(), static_cast<int>(kind),
+                           &last_weight_scale);
     }
 
     const float* GPUBackend::bias_for(const NetworkLayer& layer)
     {
-        return static_cast<const float*>(device_copy(layer.weights.biases.data(), layer.weights.biases.size(), false));
+        return static_cast<const float*>(device_copy(layer.weights.biases.data(), layer.weights.biases.size(), static_cast<int>(Kind::f32)));
     }
 
-    const void* GPUBackend::half_bias_for(const NetworkLayer& layer)
+    const void* GPUBackend::half_bias_for(const NetworkLayer& layer, [[maybe_unused]] float out_scale)
     {
-        return device_copy(layer.weights.biases.data(), layer.weights.biases.size(), true);
+#ifdef LITHIUM_INT8
+        return device_copy(layer.weights.biases.data(), layer.weights.biases.size(), static_cast<int>(Kind::s8_act),
+                           &out_scale);
+#else
+        return device_copy(layer.weights.biases.data(), layer.weights.biases.size(), static_cast<int>(Kind::f16));
+#endif
     }
 
     void GPUBackend::reserve_workspace(std::size_t floats)

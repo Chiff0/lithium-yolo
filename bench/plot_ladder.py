@@ -16,7 +16,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plot as P  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
-REFERENCES = ["tensorrt_fp16", "tensorrt_fp32", "darknet_cudnn_fp16", "darknet_cudnn_fp32"]
+# reference rows under the ladder; the final lithium builds come first (the working
+# tree, which also holds the INT8 path), then TensorRT with and without CUDA graphs
+REFERENCES = ["lithium_fp16_cutlass_graphs", "lithium_int8",
+              "tensorrt_fp16_graph", "tensorrt_fp16", "tensorrt_fp32_graph", "tensorrt_fp32",
+              "tensorrt_int8_graph", "darknet_cudnn_fp16", "darknet_cudnn_fp32"]
 STEPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ladder", "steps.tsv")
 FIRST_GPU = 1
 
@@ -88,6 +92,7 @@ def figure(steps, agg, idle, outdir):
                loc="lower left", bbox_to_anchor=(0.01, -0.01), ncol=4, fontsize=8.5)
     cpu = agg.get((f"ladder_{0:02d}", 0))
     note = f"step 00 (CPU backend, {cpu['fps']:.2f} fps) is in the table only" if cpu else ""
+    note += "\n* INT8: lithium calibrated on 200 COCO images; TensorRT plan uncalibrated (speed only)"
     fig.text(0.99, 0.005, note, ha="right", va="bottom", fontsize=7.5, color=P.INK2)
     fig.suptitle("lithium optimisation ladder, YOLOv3-tiny 416x416 on Jetson Orin Nano (one bar per commit)",
                  x=0.01, ha="left", fontsize=11, fontweight="bold")
@@ -99,7 +104,7 @@ def table(steps, agg, meta, path):
     def ms(a):
         return 1000.0 / a["fps"] if a and a["fps"] else None
 
-    trt = agg.get(("tensorrt_fp16", 0))
+    trt = agg.get(("tensorrt_fp16_graph", 0)) or agg.get(("tensorrt_fp16", 0))
     first = agg.get((f"ladder_{FIRST_GPU:02d}", 0))
     lines = ["# Optimisation ladder", "",
              f"- device: {meta.get('host')}, {meta.get('power_mode')}, {meta.get('l4t', '')}",
@@ -108,7 +113,7 @@ def table(steps, agg, meta, path):
              "- every row: input uploaded from pinned host memory, forward incl. YOLO activation, "
              "head outputs downloaded to host memory",
              "",
-             "| # | step | commit | ms | fps | × previous | × first GPU | vs TensorRT FP16 | W @30 fps | mJ/frame uncapped |",
+             "| # | step | commit | ms | fps | × previous | × first GPU | vs TensorRT FP16 + graph | W @30 fps | mJ/frame uncapped |",
              "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     prev = None
     for s in steps:

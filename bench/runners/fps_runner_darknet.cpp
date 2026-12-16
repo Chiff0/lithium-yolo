@@ -1,5 +1,6 @@
 #define DARKNET_INCLUDE_ORIGINAL_API
 #include "darknet.h"
+#include "frame_stats.hpp"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -37,12 +38,14 @@ int main(int argc, char** argv)
     long frames = 0;
     double busy = 0.0;
 
+    FrameLog frame_log{};
     while (true)
     {
         const auto t0 = std::chrono::steady_clock::now();
         network_predict_ptr(net, input.data());
         const auto t1 = std::chrono::steady_clock::now();
         busy += std::chrono::duration<double>(t1 - t0).count();
+        frame_log.add(t0, 1000.0 * std::chrono::duration<double>(t1 - t0).count());
         ++frames;
 
         if (fps > 0.0)
@@ -59,6 +62,7 @@ int main(int argc, char** argv)
             std::printf("{\"fps\": %.2f, \"ms\": %.3f, \"duty\": %.4f}\n",
                         frames / elapsed, 1000.0 * busy / frames, busy / elapsed);
             std::fflush(stdout);
+            frame_log.flush();
             frames = 0; busy = 0.0; window = now;
         }
     }

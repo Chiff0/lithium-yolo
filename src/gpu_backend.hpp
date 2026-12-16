@@ -42,12 +42,14 @@ namespace lithium
             const float* key{nullptr};
             void*        data{nullptr};
             std::size_t  count{0};
-            bool         half{false};
+            int          kind{0};
+            float        scale{1.0f};
         };
         std::vector<DeviceCopy> device_copies{};
-        const void* device_copy(const float* key, std::size_t count, bool half);
+        const void* device_copy(const float* key, std::size_t count, int kind, float* scale = nullptr);
+        float last_weight_scale{1.0f};
         const float* bias_for(const NetworkLayer& layer);
-        const void* half_bias_for(const NetworkLayer& layer);
+        const void* half_bias_for(const NetworkLayer& layer, float out_scale);
 
         void* input_device{nullptr};
         std::size_t input_bytes{0};
@@ -76,6 +78,6 @@ namespace lithium
         std::vector<Graph> graphs{};
 
         const float* layer_0_uploaded{nullptr};
-        void upload_layer_0(const NetworkLayer& layer);
+        void upload_layer_0(const NetworkLayer& layer, float in_scale, float out_scale);
     };
 }

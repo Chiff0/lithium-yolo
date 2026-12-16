@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -151,10 +152,15 @@ class Runner:
         self.reports = []          # (t, fps, ms, duty)
         self.stderr_tail = []
         self.lock = threading.Lock()
+        # every frame's start time and duration, written by the runner (frame_stats.hpp)
+        fd, self.frame_log = tempfile.mkstemp(prefix="frames-", suffix=".log")
+        os.close(fd)
+        env = engines.environment(engine)
+        env["FRAME_LOG"] = self.frame_log
         self.proc = subprocess.Popen(
             engines.command(engine, fps_cap),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            env=engines.environment(engine), preexec_fn=os.setsid)
+            env=env, preexec_fn=os.setsid)
         threading.Thread(target=self._out, daemon=True).start()
         threading.Thread(target=self._err, daemon=True).start()
 
@@ -181,6 +187,19 @@ class Runner:
         with self.lock:
             return [r for r in self.reports if r[0] >= t0]
 
+    def frames_between(self, t0, t1):
+        """Durations (ms) of the frames that started in [t0, t1] on the monotonic clock."""
+        out = []
+        try:
+            with open(self.frame_log) as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) == 2 and t0 <= float(parts[0]) <= t1:
+                        out.append(float(parts[1]))
+        except (OSError, ValueError):
+            pass
+        return out
+
     def latest(self):
         with self.lock:
             return self.reports[-1] if self.reports else None
@@ -194,6 +213,10 @@ class Runner:
         return f"{self.engine['label']} exited {code}: {tail}"
 
     def stop(self):
+        try:
+            os.unlink(self.frame_log)
+        except OSError:
+            pass
         if self.proc.poll() is not None:
             return
         try:
@@ -205,6 +228,25 @@ class Runner:
                 self.proc.wait(timeout=5)
             except Exception:
                 pass
+
+
+def describe(xs):
+    """Mean, sample sd, min, max and percentiles (linear interpolation) of a list."""
+    n = len(xs)
+    if n == 0:
+        return {k: float("nan") for k in ("n", "mean", "sd", "min", "p50", "p95", "p99", "p999", "max")}
+    s = sorted(xs)
+
+    def pct(p):
+        k = (n - 1) * p
+        lo = int(k)
+        hi = min(lo + 1, n - 1)
+        return s[lo] + (s[hi] - s[lo]) * (k - lo)
+
+    m = sum(s) / n
+    sd = (sum((x - m) ** 2 for x in s) / (n - 1)) ** 0.5 if n > 1 else 0.0
+    return {"n": n, "mean": m, "sd": sd, "min": s[0], "p50": pct(0.5), "p95": pct(0.95),
+            "p99": pct(0.99), "p999": pct(0.999), "max": s[-1]}
 
 
 def mean(xs):

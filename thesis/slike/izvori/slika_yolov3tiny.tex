@@ -1,0 +1,102 @@
+% Arhitektura YOLOv3-tiny pri vhodu 416x416 (številke v oglatih oklepajih so indeksi plasti v cfg).
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[slovene]{babel}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\DeclareSIUnit{\flop}{FLOP}
+\sisetup{output-decimal-marker={,}}
+\usetikzlibrary{arrows.meta,calc,positioning}
+
+\definecolor{ink}{RGB}{35,35,35}
+\definecolor{mut}{RGB}{105,105,105}
+\definecolor{fIn}{RGB}{236,236,232}
+\definecolor{fConv}{RGB}{200,218,244}
+\definecolor{fPool}{RGB}{250,222,196}
+\definecolor{fRoute}{RGB}{226,214,240}
+\definecolor{fYolo}{RGB}{205,232,204}
+
+\tikzset{
+  every node/.style={font=\sffamily\scriptsize, text=ink},
+  blk/.style={draw=ink!75, line width=0.45pt, rounded corners=1.5pt, minimum width=5.3cm, minimum height=0.5cm, inner sep=0pt},
+  flow/.style={-{Stealth[length=4pt]}, line width=0.5pt, color=ink!80},
+  skip/.style={-{Stealth[length=4pt]}, line width=0.7pt, color=ink!80, dash pattern=on 3pt off 2pt},
+}
+
+% \blk{ime}{polnilo}{x}{y}{indeks}{opis}{oblika}
+\newcommand{\blk}[7]{%
+  \node[blk, fill=#2] (#1) at (#3,#4) {};
+  \node[anchor=west, text=mut] at ($(#1.west)+(0.1,0)$) {#5};
+  \node[anchor=west] at ($(#1.west)+(0.5,0)$) {#6};
+  \node[anchor=east, text=mut] at ($(#1.east)+(-0.1,0)$) {#7};
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\def\dy{0.72}
+\def\xa{0}
+\def\xb{6.15}
+
+% ------------------------------------------------------------ stolpec A: hrbtenica in glava 13x13
+\blk{in}{fIn}{\xa}{0}{}{vhod (slika)}{416×416×3}
+\blk{a0}{fConv}{\xa}{-1*\dy}{0}{conv 3×3, 16}{416×416×16}
+\blk{a1}{fPool}{\xa}{-2*\dy}{1}{maxpool 2×2, korak 2}{208×208×16}
+\blk{a2}{fConv}{\xa}{-3*\dy}{2}{conv 3×3, 32}{208×208×32}
+\blk{a3}{fPool}{\xa}{-4*\dy}{3}{maxpool 2×2, korak 2}{104×104×32}
+\blk{a4}{fConv}{\xa}{-5*\dy}{4}{conv 3×3, 64}{104×104×64}
+\blk{a5}{fPool}{\xa}{-6*\dy}{5}{maxpool 2×2, korak 2}{52×52×64}
+\blk{a6}{fConv}{\xa}{-7*\dy}{6}{conv 3×3, 128}{52×52×128}
+\blk{a7}{fPool}{\xa}{-8*\dy}{7}{maxpool 2×2, korak 2}{26×26×128}
+\blk{a8}{fConv}{\xa}{-9*\dy}{8}{conv 3×3, 256}{26×26×256}
+\blk{a9}{fPool}{\xa}{-10*\dy}{9}{maxpool 2×2, korak 2}{13×13×256}
+\blk{a10}{fConv}{\xa}{-11*\dy}{10}{conv 3×3, 512}{13×13×512}
+\blk{a11}{fPool}{\xa}{-12*\dy}{11}{maxpool 2×2, korak 1}{13×13×512}
+\blk{a12}{fConv}{\xa}{-13*\dy}{12}{conv 3×3, 1024}{13×13×1024}
+\blk{a13}{fConv}{\xa}{-14*\dy}{13}{conv 1×1, 256}{13×13×256}
+\blk{a14}{fConv}{\xa}{-15*\dy}{14}{conv 3×3, 512}{13×13×512}
+\blk{a15}{fConv}{\xa}{-16*\dy}{15}{conv 1×1, 255}{13×13×255}
+\blk{a16}{fYolo}{\xa}{-17*\dy}{16}{\textbf{YOLO}, glava 1}{mreža 13×13}
+
+\draw[flow] (in) -- (a0);
+\foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/6,6/7,7/8,8/9,9/10,10/11,11/12,12/13,13/14,14/15,15/16}{
+  \draw[flow] (a\i) -- (a\j);
+}
+
+% ------------------------------------------------------------ stolpec B: pot do glave 26x26
+\blk{b17}{fRoute}{\xb}{-14*\dy}{17}{route $[13]$}{13×13×256}
+\blk{b18}{fConv}{\xb}{-15*\dy}{18}{conv 1×1, 128}{13×13×128}
+\blk{b19}{fRoute}{\xb}{-16*\dy}{19}{upsample ×2}{26×26×128}
+\blk{b20}{fRoute}{\xb}{-17*\dy}{20}{route $[19,8]$: združitev}{26×26×384}
+\blk{b21}{fConv}{\xb}{-18*\dy}{21}{conv 3×3, 256}{26×26×256}
+\blk{b22}{fConv}{\xb}{-19*\dy}{22}{conv 1×1, 255}{26×26×255}
+\blk{b23}{fYolo}{\xb}{-20*\dy}{23}{\textbf{YOLO}, glava 2}{mreža 26×26}
+
+\draw[flow] (a13.east) -- (b17.west);
+\foreach \i/\j in {17/18,18/19,19/20,20/21,21/22,22/23}{ \draw[flow] (b\i) -- (b\j); }
+
+% preskok iz plasti 8 (26x26) v združitev, desno mimo stolpca B
+\draw[skip] (a8.east) -- ($(a8.east)+(6.7,0)$) |- (b20.east);
+\node[anchor=south west, text=mut] at ($(a8.east)+(4.05,0.02)$) {preskok: izhod plasti 8};
+
+% ------------------------------------------------------------ legenda in opombe
+\def\lx{3.1}
+\def\ly{-1.0}
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (\lx,{\ly+0.55}) {Vrste plasti};
+\foreach \i/\col/\txt in {0/fConv/konvolucija (+ normalizacija + leaky ReLU),
+                          1/fPool/združevanje z maksimumom,
+                          2/fRoute/route (povezava) ali povečava,
+                          3/fYolo/izhod za zaznavanje}{
+  \node[draw=ink!75, line width=0.45pt, fill=\col, minimum size=0.28cm, inner sep=0pt] at (\lx+0.14,{\ly-\i*0.42}) {};
+  \node[anchor=west] at (\lx+0.45,{\ly-\i*0.42}) {\txt};
+}
+
+\node[anchor=north west, align=left, text width=6.2cm] at (\lx,-3.0) {%
+  \textbf{Oblika tenzorja} je $H\times W\times C$.\\[4pt]
+  Vsaka glava vrne za vsak element mreže $3\cdot85=255$ števil: za tri sidrne okvirje
+  $x,y,w,h$, zanesljivost objekta in 80 verjetnosti razredov.\\[4pt]
+  Glava 1 zaznava večje, glava 2 manjše objekte.\\[4pt]
+  Skupaj 24 plasti, približno $8{,}9\cdot10^{6}$ parametrov in \SI{5.6}{\giga\flop} na sliko.};
+
+\end{tikzpicture}
+\end{document}

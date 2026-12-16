@@ -13,26 +13,40 @@
 
 using Layout = cutlass::layout::TensorNHWC;
 
-template <int TbM, int TbN, int TbK, int WM, int WN, int WK, int Stages, int OutAlign = 8>
+#ifdef LITHIUM_INT8
+using Element = int8_t;
+using Accumulator = int32_t;
+using Instruction = cutlass::gemm::GemmShape<16, 8, 32>;
+using MathOp = cutlass::arch::OpMultiplyAddSaturate;
+constexpr int kAlign{16};
+#else
+using Element = cutlass::half_t;
+using Accumulator = float;
+using Instruction = cutlass::gemm::GemmShape<16, 8, 16>;
+using MathOp = cutlass::arch::OpMultiplyAdd;
+constexpr int kAlign{8};
+#endif
+
+template <int TbM, int TbN, int TbK, int WM, int WN, int WK, int Stages, int OutAlign = kAlign>
 using ConvFor = cutlass::conv::device::ImplicitGemmConvolution<
     typename cutlass::conv::kernel::DefaultConv2dFprop<
-        cutlass::half_t,
+        Element,
         Layout,
-        cutlass::half_t,
+        Element,
         Layout,
-        cutlass::half_t,
+        Element,
         Layout,
-        float,
+        Accumulator,
         cutlass::arch::OpClassTensorOp,
         cutlass::arch::Sm80,
         cutlass::gemm::GemmShape<TbM, TbN, TbK>,
         cutlass::gemm::GemmShape<WM, WN, WK>,
-        cutlass::gemm::GemmShape<16, 8, 16>,
-        cutlass::epilogue::thread::LinearCombinationLeakyRelu<cutlass::half_t, OutAlign, float, float,
+        Instruction,
+        cutlass::epilogue::thread::LinearCombinationLeakyRelu<Element, OutAlign, Accumulator, float,
                                                               cutlass::epilogue::thread::ScaleType::NoBetaScaling>,
         cutlass::gemm::threadblock::GemmIdentityThreadblockSwizzle<>,
         Stages,
-        cutlass::arch::OpMultiplyAdd,
+        MathOp,
         cutlass::conv::IteratorAlgorithm::kOptimized
     >::Kernel>;
 
@@ -42,7 +56,7 @@ namespace lithium
     {
         template <class Conv>
         typename Conv::Arguments arguments(const NetworkLayer& layer, const Tensor& in, Tensor& out,
-                                           const void* weights, const void* bias)
+                                           const void* weights, const void* bias, float alpha)
         {
             const int k{layer.spec.size};
             const int pad{layer.spec.pad};
@@ -58,10 +72,10 @@ namespace lithium
                 cutlass::conv::Mode::kCrossCorrelation,
                 1);
 
-            auto* x{reinterpret_cast<cutlass::half_t*>(in.data)};
-            auto* w{reinterpret_cast<cutlass::half_t*>(const_cast<void*>(weights))};
-            auto* y{reinterpret_cast<cutlass::half_t*>(out.data)};
-            auto* b{reinterpret_cast<cutlass::half_t*>(const_cast<void*>(bias))};
+            auto* x{reinterpret_cast<Element*>(in.data)};
+            auto* w{reinterpret_cast<Element*>(const_cast<void*>(weights))};
+            auto* y{reinterpret_cast<Element*>(out.data)};
+            auto* b{reinterpret_cast<Element*>(const_cast<void*>(bias))};
             const float leaky{layer.spec.activation == Activation::Leaky ? 0.1f : 1.0f};
 
             return {
@@ -70,7 +84,7 @@ namespace lithium
                 {w, Layout::packed({out.c, k, k, in.c})},
                 {b, Layout::Stride(0)},
                 {y, Layout::packed({1, out.h, out.w, out.c})},
-                {1.0f, 1.0f, leaky}};
+                {alpha, 1.0f, leaky}};
         }
 
         void check(cutlass::Status status, const char* what)
@@ -86,7 +100,7 @@ namespace lithium
         {
             virtual ~Runner() = default;
             virtual void update(const NetworkLayer& layer, const Tensor& in, Tensor& out,
-                                const void* weights, const void* bias) = 0;
+                                const void* weights, const void* bias, float alpha) = 0;
             virtual void run(cudaStream_t stream) = 0;
             const char* name{nullptr};
         };
@@ -106,9 +120,9 @@ namespace lithium
             }
 
             void update(const NetworkLayer& layer, const Tensor& in, Tensor& out,
-                        const void* weights, const void* bias) override
+                        const void* weights, const void* bias, float alpha) override
             {
-                check(op.update(arguments<Conv>(layer, in, out, weights, bias), workspace), "update");
+                check(op.update(arguments<Conv>(layer, in, out, weights, bias, alpha), workspace), "update");
             }
 
             void run(cudaStream_t stream) override
@@ -119,9 +133,9 @@ namespace lithium
 
         template <class Conv>
         std::unique_ptr<Runner> make(const char* name, const NetworkLayer& layer, const Tensor& in,
-                                     Tensor& out, const void* weights, const void* bias)
+                                     Tensor& out, const void* weights, const void* bias, float alpha)
         {
-            const typename Conv::Arguments args{arguments<Conv>(layer, in, out, weights, bias)};
+            const typename Conv::Arguments args{arguments<Conv>(layer, in, out, weights, bias, alpha)};
             if (Conv::can_implement(args) != cutlass::Status::kSuccess)
             {
                 return nullptr;
@@ -143,15 +157,22 @@ namespace lithium
         }
 
         using Factory = std::unique_ptr<Runner> (*)(const char*, const NetworkLayer&, const Tensor&,
-                                                   Tensor&, const void*, const void*);
+                                                   Tensor&, const void*, const void*, float);
 
         struct Candidate
         {
             const char* name;
             Factory make;
-            int out_align{8};
+            int out_align{kAlign};
         };
 
+#ifdef LITHIUM_INT8
+        const Candidate candidates[]{
+            {"128x128x64/3", &make<ConvFor<128, 128, 64, 64, 64, 64, 3>>},
+            {"256x64x64/3",  &make<ConvFor<256, 64, 64, 64, 64, 64, 3>>},
+            {"64x128x64/4",  &make<ConvFor<64, 128, 64, 32, 64, 64, 4>>},
+        };
+#else
         const Candidate candidates[]{
             {"128x128x32/5", &make<ConvFor<128, 128, 32, 64, 64, 32, 5>>},
             {"256x64x32/4",  &make<ConvFor<256, 64, 32, 64, 64, 32, 4>>},
@@ -164,6 +185,7 @@ namespace lithium
             {"64x128x32/6 align1", &make<ConvFor<64, 128, 32, 32, 64, 32, 6, 1>>, 1},
             {"64x64x32/10 align1", &make<ConvFor<64, 64, 32, 32, 32, 32, 10, 1>>, 1},
         };
+#endif
 
         float time_ms(Runner& runner, cudaStream_t stream)
         {
@@ -213,7 +235,7 @@ namespace lithium
     }
 
     bool cutlass_conv(CutlassConvs* convs, const NetworkLayer& layer, const Tensor& in, Tensor& out,
-                      const void* weights, const void* bias, cudaStream_t stream)
+                      const void* weights, const void* bias, float alpha, cudaStream_t stream)
     {
         CutlassConvs::Plan* plan{nullptr};
         for (const auto& existing : convs->plans)
@@ -232,14 +254,14 @@ namespace lithium
             plan->key = weights;
 
             std::vector<std::unique_ptr<Runner>> runners{};
-            const int out_align{out.c % 8 == 0 ? 8 : 1};
+            const int out_align{out.c % kAlign == 0 ? kAlign : 1};
             for (const Candidate& candidate : candidates)
             {
                 if (candidate.out_align != out_align)
                 {
                     continue;
                 }
-                std::unique_ptr<Runner> runner{candidate.make(candidate.name, layer, in, out, weights, bias)};
+                std::unique_ptr<Runner> runner{candidate.make(candidate.name, layer, in, out, weights, bias, alpha)};
                 if (runner != nullptr)
                 {
                     runners.push_back(std::move(runner));
@@ -287,7 +309,7 @@ namespace lithium
 
         if (plan->in != in.data || plan->out != out.data)
         {
-            plan->runner->update(layer, in, out, weights, bias);
+            plan->runner->update(layer, in, out, weights, bias, alpha);
             plan->in = in.data;
             plan->out = out.data;
         }

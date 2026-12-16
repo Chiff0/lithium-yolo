@@ -11,6 +11,7 @@ option(LITHIUM_FAST_MATH  "Relax IEEE float semantics (-ffast-math)"            
 
 
 option(LITHIUM_FP32       "Run the CUDA backend in FP32 instead of FP16"        OFF)
+option(LITHIUM_INT8       "INT8 activations and weights with fixed junk scales (speed test)" OFF)
 option(LITHIUM_GRAPHS     "Replay forward() as a CUDA graph on the CUDA backend" OFF)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -66,7 +67,9 @@ if(LITHIUM_CUDA)
     find_package(CUDAToolkit REQUIRED)
 
     target_sources(lithium_core PRIVATE src/allocator.cpp)
-    if(NOT LITHIUM_FP32)
+    if(LITHIUM_INT8)
+        target_compile_definitions(lithium_core PUBLIC LITHIUM_INT8)
+    elseif(NOT LITHIUM_FP32)
         target_compile_definitions(lithium_core PUBLIC LITHIUM_HALF)
     endif()
     target_compile_definitions(lithium_core PUBLIC LITHIUM_CUDA)
@@ -110,6 +113,10 @@ target_link_libraries(bench PRIVATE lithium_core)
 add_executable(fps_runner test/fps_runner.cpp)
 target_link_libraries(fps_runner PRIVATE lithium_core)
 
+# INT8 calibration statistics and YOLO head dumps for the accuracy evaluation (bench/int8)
+add_executable(dump_outputs test/dump_outputs.cpp)
+target_link_libraries(dump_outputs PRIVATE lithium_core)
+
 enable_testing()
 add_test(NAME reference COMMAND test_reference ${CMAKE_CURRENT_SOURCE_DIR}/reference)
 
@@ -117,6 +124,9 @@ add_test(NAME reference COMMAND test_reference ${CMAKE_CURRENT_SOURCE_DIR}/refer
 
 option(LITHIUM_CUTLASS "Use CUTLASS implicit GEMM for convolutions" OFF)
 set(CUTLASS_DIR "$ENV{HOME}/cutlass" CACHE PATH "CUTLASS checkout")
+if(LITHIUM_INT8 AND NOT LITHIUM_CUTLASS)
+    message(FATAL_ERROR "LITHIUM_INT8 runs every convolution on CUTLASS's INT8 kernels; it needs LITHIUM_CUTLASS.")
+endif()
 if(LITHIUM_CUTLASS AND LITHIUM_FP32)
     message(FATAL_ERROR "LITHIUM_CUTLASS runs the FP16 tensor-core kernels; it cannot be combined with LITHIUM_FP32.")
 endif()

@@ -49,7 +49,7 @@ for v in $VARIANTS; do
     echo "-- $v: ${opts:-CPU only}"
     cmake -S "$SRC" -B "$BUILD/$v" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER="$CXX" $opts \
         > "$BUILD/$v.configure.log" 2>&1 || { tail -20 "$BUILD/$v.configure.log"; exit 1; }
-    cmake --build "$BUILD/$v" -j"$JOBS" --target fps_runner bench test_reference \
+    cmake --build "$BUILD/$v" -j"$JOBS" --target fps_runner bench test_reference dump_outputs \
         > "$BUILD/$v.build.log" 2>&1 || { tail -30 "$BUILD/$v.build.log"; exit 1; }
     cp "$BUILD/$v/fps_runner" "$BIN/lithium_$v"
 done
@@ -63,6 +63,8 @@ for spec in "cpu:$DARKNET/build-cpu" "cuda:$DARKNET/build-cuda" "cuda_fp16:$DARK
     if [ -f "$lib/libdarknet.so" ]; then
         "$CXX" -O2 -std=c++17 -I"$root/src-lib" "$SRC/bench/runners/fps_runner_darknet.cpp" \
             -L"$lib" -ldarknet -Wl,-rpath,"$lib" -o "$BIN/darknet_$kind"
+        "$CXX" -O2 -std=c++17 -I"$root/src-lib" "$SRC/bench/runners/darknet_eval.cpp" \
+            -L"$lib" -ldarknet -Wl,-rpath,"$lib" -o "$BIN/darknet_eval_$kind"
         echo "-- darknet_$kind"
     else
         echo "-- darknet_$kind skipped: no $lib/libdarknet.so"
@@ -71,6 +73,7 @@ done
 
 echo "== tensorrt"
 nvcc -O2 -std=c++17 -x cu "$SRC/bench/runners/fps_runner_trt.cpp" -lnvinfer -o "$BIN/trt_runner"
+nvcc -O2 -std=c++17 -x cu "$SRC/bench/runners/trt_eval.cpp" -lnvinfer -o "$BIN/trt_eval"
 echo "-- trt_runner"
 for p in fp32 fp16 int8; do
     plan="$TRT_DIR/yolov3-tiny_$p.plan"

@@ -27,3 +27,10 @@ engine
 bench/.venv/
 __pycache__/
 *.ncu-rep
+
+# per-chunk detections of the accuracy runs (hundreds of MB; regenerate with bench/int8)
+bench/results/accuracy-full-*/det/
+
+# pristine copy of the official FRI thesis template (reference only)
+thesis-template/
+thesis-overleaf.zip

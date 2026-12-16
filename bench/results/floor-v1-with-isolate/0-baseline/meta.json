@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-16T15:44:37",
+  "host": "chiff0-desktop",
+  "power_mode": "15W",
+  "caps": [
+    30
+  ],
+  "window_s": 15.0,
+  "settle_s": 5.0,
+  "repeats": 3,
+  "hwmon": "/sys/bus/i2c/drivers/ina3221/1-0040/hwmon/hwmon1",
+  "missing": [],
+  "commit": "77d4b6d-dirty",
+  "fan_at_start": {
+    "rpm": 1235,
+    "pwm": 63
+  },
+  "l4t": "# R36 (release), REVISION: 4.2, GCID: 38685322, BOARD: generic, EABI: aarch64, DATE: Fri Dec 13 00:16:27 UTC 2024",
+  "idle": {
+    "vdd_in": 4.863318129247018,
+    "vdd_cpu_gpu_cv": 0.5512285463024781,
+    "vdd_soc": 1.4376959999999708,
+    "gpu_mhz": 306.0,
+    "samples": 1501
+  }
+}

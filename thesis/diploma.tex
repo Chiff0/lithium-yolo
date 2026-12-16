@@ -1,0 +1,138 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% diploma.tex
+%
+% Diplomsko delo, UL FRI. Osnova je uradna predloga FRI
+% (https://git.fri.uni-lj.si/UL-FRI/bachelor-thesis-book, kopija v thesis-template/):
+% datoteki podporno/preambula.tex in podporno/naslovnestrani.tex sta nespremenjeni,
+% metapodatki so v spremenljivkah spodaj, poglavja so v poglavja/*.tex.
+%
+% Prevajanje: Overleaf (kot predlaga predloga) ali lokalno
+%   pdflatex -shell-escape diploma && biber diploma && pdflatex -shell-escape diploma (2x)
+% Sive opombe (\opomba{...}) so navodila, kaj spada v razdelek; \opombefalse jih skrije.
+% Pred oddajo preberite tudi poglavje "Sklepne ugotovitve" v predlogi (opomnik).
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Združljivost s pdfa (sicer nekoliko starejšo različico 1.7)
+\DocumentMetadata{pdfstandard = a-2b, pdfversion  = 1.7}
+
+\documentclass[a4paper,12pt,openright]{book}
+%\documentclass[a4paper, 12pt, openright, draft]{book}  Nalogo preverite tudi z opcijo draft, ki pokaže, katere vrstice so predolge! Pozor, v draft opciji, se slike ne pokažejo!
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  PODATKI O DIPLOMI
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% TODO: vnesite svoje podatke in podatke mentorja:
+\newcommand{\tauthor}{Ime Priimek}
+\newcommand{\temail}{ime.priimek@student.uni-lj.si}
+\newcommand{\tmentor}{naziv~dr.~Ime Priimek}
+\newcommand{\tsomentor}{}   % brez somentorja pustite prazno (v predlogi sicer izpiše prazno vrstico)
+
+% TODO: odkomentirajte pravi program (vsi so v predlogi):
+\newcommand{\tstopnja}%
+{UNIVERZITETNI  ŠTUDIJSKI PROGRAM\\ PRVE STOPNJE\\ RAČUNALNIŠTVO IN INFORMATIKA}
+% {VISOKOŠOLSKI STROKOVNI ŠTUDIJSKI PROGRAM\\ PRVE STOPNJE}
+
+\newcommand{\tinst}%
+{Fakulteta za računalništvo in informatiko}
+
+% TODO: pravo vrsto naloge (kot v VIS):
+\newcommand{\tvrsta}{Diplomska naloga na univerzitetnem programu prve stopnje Računalništvo in informatika}
+
+% TODO: opis iz VIS (študent ga prepiše iz študijskega informacijskega sistema):
+\newcommand{\tdescription}
+{Besedilo teme diplomskega dela prepišite iz VIS.}
+\newcommand{\tdescriptionEn}
+{The text of the thesis topic, transcribed from the student information system, in English.}
+
+% TODO: naslov mora biti enak kot v VIS (to je predlog):
+\newcommand{\ttitle}{Energijsko učinkovito sklepanje z modelom YOLOv3-tiny na napravi Jetson Orin Nano}
+\newcommand{\ttitleEn}{Energy-efficient YOLOv3-tiny inference on the Jetson Orin Nano}
+
+% Ključne besede:
+\newcommand{\tkeywords}{sklepanje, grafična procesna enota, CUDA, energijska učinkovitost, kvantizacija, YOLO}
+\newcommand{\tkeywordsEn}{inference, GPU, CUDA, energy efficiency, quantization, YOLO}
+
+% Zahvala (opcijsko):
+\newcommand{\tzahvala}
+{TODO: zahvala.}
+
+% Posvetilo (opcijsko):
+\newcommand{\tposvetilo}
+{}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  VKLJUČITEV NUJNIH ELEMENTOV 1/2
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\input{podporno/preambula.tex}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  DODATKI ZA TO DELO (predloge ne spreminjamo, zato je vse tu)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage{booktabs}                 % lepe tabele
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\DeclareSIUnit{\slika}{sl}            % \SI{30}{\slika\per\second} -> 30 sl/s
+\DeclareSIUnit{\flop}{FLOP}
+\sisetup{per-mode=symbol}
+\addto\captionsslovene{\renewcommand{\appendixname}{Priloga}}
+
+\newcommand{\lithium}{\textsf{lithium}}
+\newcommand{\eng}[1]{(angl.\ \emph{#1})}      % tuji izraz ob prvi omembi, v kurzivi
+\newif\ifopombe
+\opombetrue
+% skrite opombe pustijo za seboj samo naslove; \@nobreakfalse dovoli prelom strani med njimi
+% (brez tega zaporedje naslovov, višje od strani, povzroči neskončno zanko pri prevajanju)
+\makeatletter
+\newcommand{\opomba}[1]{\ifopombe{\par\color[gray]{0.4}\small\sffamily #1\par}\else\@nobreakfalse\fi}
+\makeatother
+
+\begin{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% POVZETEK
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% Osnutek: številke preverite po končnih meritvah (merjeno v načinu 15W).
+\newcommand{\tpovzetek}
+{V delu predstavimo pogon za sklepanje \lithium, ki smo ga od začetka razvili v jezikih C++ in CUDA za zaznavanje objektov z modelom YOLOv3-tiny na napravi Jetson Orin Nano. Cilj je čim manjša poraba energije. Optimizacije uvajamo korak za korakom in po vsakem izmerimo hitrost in moč plošče: od prve različice na grafični procesni enoti (43 sl/s) do končne (418 sl/s, 9,7-krat hitreje). Pri 30 sl/s pogon porabi le 0,43 W več kot naprava v mirovanju, TensorRT 0,51 W, Darknet pa 1,72 W. Prepustnost je za 2 \% nižja od TensorRT z grafi CUDA in za 6 \% višja brez njih, energija na sličico pa je za 6 \% nižja. Največji posamezni prispevek ni algoritemski, temveč prehod z upravljanega na napravni pomnilnik. Kvantizacija INT8 pospeši sklepanje za 35 \%, natančnost mAP@0,5 pa se zmanjša za 0,6 točke. Preučimo še možnosti za zmanjšanje mirovne porabe naprave.}
+
+\newcommand{\tabstract}
+{We present \lithium, an inference engine written from scratch in C++ and CUDA for object detection with YOLOv3-tiny on the Jetson Orin Nano, with energy consumption as the main goal. We introduce the optimisations step by step and measure speed and board power after each one: from the first GPU version (43 fps) to the final one (418 fps, 9.7 times faster). At 30 fps the engine draws only 0.43 W above the idle board, against 0.51 W for TensorRT and 1.72 W for Darknet. Throughput is 2\,\% below TensorRT with CUDA graphs and 6\,\% above it without them, and the energy per frame is 6\,\% lower. The largest single gain was not algorithmic but the move from managed to device memory. INT8 quantisation speeds up inference by 35\,\% at a cost of 0.6 points of mAP@0.5. We also examine ways to lower the idle power of the device.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  VKLJUČITEV NUJNIH ELEMENTOV 2/2
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\input{podporno/naslovnestrani.tex}
+\mainmatter
+\setcounter{page}{1}
+\pagestyle{fancy}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% GLAVNA VSEBINA
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\input{poglavja/01_uvod}
+\input{poglavja/02_ozadje}
+\input{poglavja/03_pogon}
+\input{poglavja/04_metodologija}
+\input{poglavja/05_rezultati}
+\input{poglavja/06_sklep}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% LITERATURA
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\printbibliography[heading=bibintoc]
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% PRILOGE
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\appendix
+\input{poglavja/A_priloge}
+
+\end{document}

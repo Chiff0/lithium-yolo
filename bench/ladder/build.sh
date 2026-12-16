@@ -14,6 +14,7 @@ REMOTE=lithium-ladder
 "$REPO/bench/sync.sh" > /dev/null
 ssh "$JETSON" "mkdir -p ~/$REMOTE/src ~/$REMOTE/build ~/lithium-bench/bin/ladder"
 scp -q "$HERE/runner.cpp" "$JETSON:$REMOTE/ladder_runner.cpp"
+scp -q "$HERE/../runners/frame_stats.hpp" "$JETSON:$REMOTE/frame_stats.hpp"
 
 wanted=" $* "
 while IFS=$'\t' read -r id commit api options label; do
@@ -28,14 +29,14 @@ while IFS=$'\t' read -r id commit api options label; do
         git -C "$REPO" archive "$commit" | ssh "$JETSON" "set -e; d=~/$REMOTE/src/$commit; mkdir -p \$d
             tar xmf - -C \$d --warning=no-timestamp
             mkdir -p \$d/third_party && cp ~/lithium-bench/src/third_party/stb_image.h \$d/third_party/
-            cp ~/$REMOTE/ladder_runner.cpp \$d/ladder_runner.cpp
+            cp ~/$REMOTE/ladder_runner.cpp ~/$REMOTE/frame_stats.hpp \$d/
             printf '%s\n' '' \
                 'add_executable(ladder_runner ladder_runner.cpp)' \
                 'target_include_directories(ladder_runner PRIVATE \${CMAKE_CURRENT_SOURCE_DIR}/src)' \
                 'target_link_libraries(ladder_runner PRIVATE lithium_core)' \
                 'target_compile_definitions(ladder_runner PRIVATE LADDER_API=$api)' >> \$d/CMakeLists.txt"
     else
-        ssh -n "$JETSON" "cp ~/$REMOTE/ladder_runner.cpp ~/$REMOTE/src/$commit/ladder_runner.cpp"
+        ssh -n "$JETSON" "cp ~/$REMOTE/ladder_runner.cpp ~/$REMOTE/frame_stats.hpp ~/$REMOTE/src/$commit/"
     fi
 
     if ssh -n "$JETSON" "set -e; [ -f ~/lithium-env.sh ] && source ~/lithium-env.sh

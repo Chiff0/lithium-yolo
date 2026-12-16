@@ -2,6 +2,9 @@
 // runners: upload the input from pinned host memory, run the engine, apply the
 // YOLO activation (the ONNX export ends at the raw head convolutions), and
 // download the head outputs to pinned host memory. Built with nvcc (-x cu).
+// With TRT_GRAPH=1 the whole frame is captured once and replayed as a CUDA graph,
+// as trtexec --useCudaGraph does and as lithium's LITHIUM_GRAPHS build does.
+#include "frame_stats.hpp"
 #include <NvInfer.h>
 #include <cuda_runtime.h>
 #include <chrono>
@@ -112,7 +115,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    auto frame = [&] {
+    auto enqueue = [&] {
         cudaMemcpyAsync(input_device, input_host, input_count * sizeof(float), cudaMemcpyHostToDevice, stream);
         ctx->enqueueV3(stream);
         for (const Head& head : heads)
@@ -122,6 +125,31 @@ int main(int argc, char** argv)
                 head.device, head.n, head.plane, 85, 3 * 85);
             cudaMemcpyAsync(head.host, head.device, head.n * sizeof(float), cudaMemcpyDeviceToHost, stream);
         }
+    };
+
+    // enqueueV3 has to run once outside a capture before it can be captured
+    for (int i{0}; i < 5; ++i) { enqueue(); cudaStreamSynchronize(stream); }
+
+    cudaGraphExec_t graph{nullptr};
+    const char* use_graph{std::getenv("TRT_GRAPH")};
+    if (use_graph != nullptr && std::atoi(use_graph) != 0)
+    {
+        cudaGraph_t captured{nullptr};
+        if (cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal) != cudaSuccess) { std::puts("capture"); return 1; }
+        enqueue();
+        if (cudaStreamEndCapture(stream, &captured) != cudaSuccess
+            || cudaGraphInstantiate(&graph, captured, 0) != cudaSuccess)
+        {
+            std::puts("graph");
+            return 1;
+        }
+        cudaGraphDestroy(captured);
+        std::fprintf(stderr, "frame captured as a CUDA graph\n");
+    }
+
+    auto frame = [&] {
+        if (graph != nullptr) { cudaGraphLaunch(graph, stream); }
+        else                  { enqueue(); }
         cudaStreamSynchronize(stream);
     };
 
@@ -135,12 +163,14 @@ int main(int argc, char** argv)
     long frames{0};
     double busy{0.0};
 
+    FrameLog frame_log{};
     while (true)
     {
         const auto t0 = std::chrono::steady_clock::now();
         frame();
         const auto t1 = std::chrono::steady_clock::now();
         busy += std::chrono::duration<double>(t1 - t0).count();
+        frame_log.add(t0, 1000.0 * std::chrono::duration<double>(t1 - t0).count());
         ++frames;
 
         if (fps > 0.0)
@@ -157,6 +187,7 @@ int main(int argc, char** argv)
             std::printf("{\"fps\": %.2f, \"ms\": %.3f, \"duty\": %.4f}\n",
                         frames / elapsed, 1000.0 * busy / frames, busy / elapsed);
             std::fflush(stdout);
+            frame_log.flush();
             frames = 0; busy = 0.0; window = now;
         }
     }

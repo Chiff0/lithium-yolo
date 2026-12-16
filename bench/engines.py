@@ -32,6 +32,7 @@ LITHIUM_VARIANTS = {
     "fp16": ["LITHIUM_CUDA"],
     "fp16_cutlass": ["LITHIUM_CUDA", "LITHIUM_CUTLASS"],
     "fp16_cutlass_graphs": ["LITHIUM_CUDA", "LITHIUM_CUTLASS", "LITHIUM_GRAPHS"],
+    "int8": ["LITHIUM_CUDA", "LITHIUM_CUTLASS", "LITHIUM_GRAPHS", "LITHIUM_INT8"],
 }
 
 
@@ -53,6 +54,8 @@ ENGINES = [
     _lith("fp16", "GPU FP16"),
     _lith("fp16_cutlass", "GPU FP16 CUTLASS"),
     _lith("fp16_cutlass_graphs", "GPU FP16 CUTLASS graphs"),
+    _lith("int8", "GPU INT8 calibrated",
+          caveat="AI-assisted INT8 build; YOLO sigmoid applied when decoding, not on the GPU"),
     {
         "id": "darknet_cpu", "framework": "darknet", "precision": "CPU FP32",
         "label": "darknet CPU FP32",
@@ -70,13 +73,25 @@ ENGINES = [
     },
 ]
 
-for _p in ("fp32", "fp16", "int8"):
+# fp16_opt5 / best_opt5: --builderOptimizationLevel=5, the strongest plans TensorRT
+# 10.3 builds; "best" lets it pick FP32/FP16/INT8 per layer
+_TRT_LABELS = {"fp32": "FP32", "fp16": "FP16", "int8": "INT8",
+               "fp16_opt5": "FP16 opt5", "best_opt5": "best opt5"}
+for _p, _name in _TRT_LABELS.items():
     ENGINES.append({
-        "id": f"tensorrt_{_p}", "framework": "tensorrt", "precision": _p.upper(),
-        "label": f"TensorRT {_p.upper()}",
+        "id": f"tensorrt_{_p}", "framework": "tensorrt", "precision": _name,
+        "label": f"TensorRT {_name}",
         "cmd": [f"{BIN}/trt_runner", f"{TRT_DIR}/yolov3-tiny_{_p}.plan", INPUT_BIN], "env": {},
-        "caveat": ("built with trtexec --int8 and no calibration data; speed only"
-                   if _p == "int8" else ""),
+        "caveat": ("built with INT8 enabled and no calibration data; speed only"
+                   if _p in ("int8", "best_opt5") else ""),
+    })
+    # the same plan with the whole frame replayed as a CUDA graph (trtexec --useCudaGraph)
+    ENGINES.append({
+        "id": f"tensorrt_{_p}_graph", "framework": "tensorrt", "precision": f"{_name} graph",
+        "label": f"TensorRT {_name} + graph",
+        "cmd": [f"{BIN}/trt_runner", f"{TRT_DIR}/yolov3-tiny_{_p}.plan", INPUT_BIN],
+        "env": {"TRT_GRAPH": "1"},
+        "caveat": ENGINES[-1]["caveat"],
     })
 
 # optimisation ladder: one engine per step in bench/ladder/steps.tsv, each an old

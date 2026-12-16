@@ -1,0 +1,102 @@
+% Slika kot tenzor in njen zapis v pomnilniku: NCHW proti NHWC.
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[slovene]{babel}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,decorations.pathreplacing,calc,positioning}
+
+\definecolor{cR}{RGB}{248,205,200}
+\definecolor{cG}{RGB}{205,232,204}
+\definecolor{cB}{RGB}{200,218,244}
+\definecolor{ink}{RGB}{35,35,35}
+\definecolor{mut}{RGB}{110,110,110}
+
+\newcommand{\cs}{0.62}   % velikost celice v cm
+
+\tikzset{
+  every node/.style={font=\sffamily\scriptsize, text=ink},
+  cell/.style={draw=ink!70, line width=0.4pt, minimum size=\cs cm, inner sep=0pt},
+  hl/.style={draw=ink, line width=1.6pt},
+  brace/.style={decorate, decoration={brace, amplitude=3pt}},
+  dim/.style={<->, >=Stealth, line width=0.5pt, color=mut},
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+% ---------------------------------------------------------------- tenzor
+\node[anchor=west, font=\sffamily\small\bfseries] at (0,1.5) {Slika kot tenzor $H\times W\times C$};
+
+\def\dx{0.34}
+\foreach \k/\col/\nm in {2/cB/B, 1/cG/G, 0/cR/R}{
+  \begin{scope}[shift={({\k*\dx},{-\k*\dx})}]
+    \foreach \y in {0,1}{
+      \foreach \x in {0,1,2}{
+        \pgfmathtruncatemacro{\p}{\y*3+\x}
+        \node[cell, fill=\col] at ({\x*\cs},{-\y*\cs}) (t\k\x\y) {\ifnum\k=0 \p\fi};
+      }
+    }
+    \draw[hl] (t\k11.north west) rectangle (t\k11.south east);
+  \end{scope}
+}
+% oznake dimenzij
+\draw[dim] ($(t000.north west)+(0,0.22)$) -- node[above=1pt] {$W=3$} ($(t020.north east)+(0,0.22)$);
+\draw[dim] ($(t000.north west)+(-0.22,0)$) -- node[left=1pt] {$H=2$} ($(t001.south west)+(-0.22,0)$);
+\draw[dim] ($(t020.north east)+(0.5,0.0)$) -- node[right=2pt, pos=0.55] {$C=3$} ($(t220.north east)+(0.5,0.0)$);
+\foreach \k/\nm in {0/R,1/G,2/B}{ \node[anchor=west, text=mut] at ($(t\k20.north east)+(0.1,-0.12)$) {\nm}; }
+
+% razlaga
+\node[anchor=west, align=left] at (4.4,-0.55)
+  {Slika $416{\times}416$ s tremi barvnimi kanali je\\
+   tenzor z $416\cdot416\cdot3 = 519\,168$ števili.\\[3pt]
+   Označeni slikovni element $(x,y)=(1,1)$\\
+   ima tri vrednosti, po eno v vsakem kanalu.\\[3pt]
+   Pomnilnik pa je ravna vrsta celic: tenzor\\
+   moramo razvrstiti v \emph{eno} dimenzijo.};
+\draw[-{Stealth[length=5pt]}, line width=0.7pt, color=mut] (1.7,-2.0) -- node[right=2pt, text=mut] {razvrstitev v eno dimenzijo} (1.7,-2.6);
+
+% ---------------------------------------------------------------- NCHW
+\def\ya{-4.05}
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,{\ya+1.05}) {NCHW (kanali najprej): $\;i = c\,HW + y\,W + x$};
+\foreach \c/\col in {0/cR,1/cG,2/cB}{
+  \foreach \p in {0,...,5}{
+    \pgfmathtruncatemacro{\i}{\c*6+\p}
+    \node[cell, fill=\col] at ({(\i+0.5)*\cs},\ya) (a\i) {\p};
+    \node[font=\sffamily\tiny, text=mut, anchor=north] at ($(a\i.south)+(0,-0.02)$) {\i};
+  }
+  \pgfmathtruncatemacro{\f}{\c*6}
+  \pgfmathtruncatemacro{\l}{\c*6+5}
+  \draw[brace] ($(a\f.north west)+(0,0.04)$) -- ($(a\l.north east)+(0,0.04)$);
+}
+\node[anchor=south, mut] at ($(a2.north east)+(0.0,0.2)$) {R};
+\node[anchor=south, mut] at ($(a8.north east)+(0.0,0.2)$) {G};
+\node[anchor=south, mut] at ($(a14.north east)+(0.0,0.2)$) {B};
+\foreach \i in {4,10,16}{ \draw[hl] (a\i.north west) rectangle (a\i.south east); }
+\draw[dim] ($(a4.south)+(0,-0.55)$) -- node[below=0pt, font=\sffamily\tiny] {$HW=6$} ($(a10.south)+(0,-0.55)$);
+\draw[dim] ($(a10.south)+(0,-0.55)$) -- node[below=0pt, font=\sffamily\tiny] {$HW=6$} ($(a16.south)+(0,-0.55)$);
+
+% ---------------------------------------------------------------- NHWC
+\def\yb{-6.55}
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,{\yb+1.1}) {NHWC (kanali zadnji; uporablja \textsf{lithium}): $\;i = (y\,W + x)\,C + c$};
+\foreach \p in {0,...,5}{
+  \foreach \c/\col/\nm in {0/cR/R,1/cG/G,2/cB/B}{
+    \pgfmathtruncatemacro{\i}{\p*3+\c}
+    \node[cell, fill=\col] at ({(\i+0.5)*\cs},\yb) (b\i) {\nm};
+    \node[font=\sffamily\tiny, text=mut, anchor=north] at ($(b\i.south)+(0,-0.02)$) {\i};
+  }
+  \pgfmathtruncatemacro{\f}{\p*3}
+  \pgfmathtruncatemacro{\l}{\p*3+2}
+  \draw[brace] ($(b\f.north west)+(0.01,0.04)$) -- ($(b\l.north east)+(-0.01,0.04)$);
+  \node[anchor=south, font=\sffamily\tiny, text=mut] at ($(b\f.north east)+(0.31,0.2)$) {$p=\p$};
+}
+\foreach \i in {12,13,14}{ \draw[hl] (b\i.north west) rectangle (b\i.south east); }
+\draw[dim] ($(b12.south west)+(0.0,-0.55)$) -- node[below=0pt, font=\sffamily\tiny] {tri sosedne vrednosti} ($(b14.south east)+(0,-0.55)$);
+
+% opomba
+\node[anchor=west, text=mut, font=\sffamily\tiny, align=left] at (0,{\yb-1.5})
+  {$p=y\,W+x$ je zaporedna številka slikovnega elementa. V NHWC ležijo vsi kanali enega elementa skupaj, zato jih ena nit prebere\\
+   z enim naslovom (in sosednje niti sosednje elemente); v NCHW so za $HW$ mest narazen, na primer $4,\,10,\,16$.};
+
+\end{tikzpicture}
+\end{document}

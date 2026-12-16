@@ -1,0 +1,99 @@
+\chapter{Ozadje in sorodna dela}
+\label{pog:ozadje}
+
+\opomba{Navodila 2.1: glavni del se začne s poglavjem o metodah in orodjih. Tu razložite
+vse, kar bralec potrebuje za poglavje~\ref{pog:pogon}; ne več. Okvirno 12–15 strani.}
+
+\section{Konvolucijske nevronske mreže in zaznavanje objektov}
+\subsection{Slika kot tenzor}
+\label{sec:tenzor}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{slika_tenzor}
+  \caption{Slika kot tenzor $H\times W\times C$ in dva načina, kako ga zapišemo v pomnilnik, ki je ena dimenzija.
+  Označeni slikovni element ima vrednosti v treh kanalih: pri NHWC ležijo skupaj, pri NCHW so za $HW$ mest narazen.}
+  \label{fig:tenzor}
+\end{figure}
+\opomba{Barvna slika je tri matrike (rdeča, zelena, modra), pomnilnik pa je ravna vrsta celic, zato je treba tenzor
+preslikati v en indeks (slika~\ref{fig:tenzor}). Razložite formuli za NCHW in NHWC in zakaj je NHWC ugoden za GPE
+(sosednje niti berejo sosednje naslove; pogoj za tenzorska jedra in CUTLASS). Sklic nanj iz razdelka o razporeditvi NHWC
+v poglavju~\ref{pog:pogon}.}
+
+\subsection{Konvolucijska plast}
+\opomba{Definicija konvolucije (formula z indeksi $k, r, s, c$), korak, polnjenje
+\eng{padding}, število operacij. Aktivacija leaky ReLU. Združevanje z maksimumom
+\eng{max pooling}. Paketna normalizacija \eng{batch normalization} \cite{ioffe2015}.}
+
+\subsection{Družina YOLO in model YOLOv3-tiny}
+\label{sec:yolo}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{slika_yolov3tiny}
+  \caption{Arhitektura YOLOv3-tiny pri vhodu $416\times416$. Številke levo so indeksi plasti v datoteki cfg,
+  desno oblike izhodnih tenzorjev. Pot do glave 2 se razveji iz plasti 13 in se z odvzemom iz plasti 8 poveže
+  v plasti 20.}
+  \label{fig:yolov3tiny}
+\end{figure}
+\opomba{Slika~\ref{fig:yolov3tiny} prikazuje celotno omrežje; razložite jo od vhoda do obeh glav.
+YOLO \cite{redmon2016yolo}, YOLOv3 \cite{redmon2018yolov3}. Arhitektura YOLOv3-tiny:
+tabela 24 plasti (tip, oblika izhoda, št.\ filtrov), dve glavi pri $13\times13$ in
+$26\times26$, plasti route in upsample, \SI{5.6}{\giga\flop} pri $416\times416$. Pomen izhoda glave
+(85 vrednosti na sidro, sigmoida na vseh razen $w$, $h$). Podatkovna zbirka COCO \cite{lin2014coco}.}
+
+\subsection{Konvolucija kot množenje matrik}
+\label{sec:im2col}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{slika_im2col}
+  \caption{Konvolucija kot množenje matrik. Okna vhodne slike razvijemo v stolpce matrike $M$ (im2col); vsak vhodni
+  element se pojavi v več stolpcih. Implicitni GEMM stolpce sestavi sproti in matrike ne zapiše v pomnilnik.}
+  \label{fig:im2col}
+\end{figure}
+\opomba{im2col + GEMM \cite{chellapilla2006}: zakaj je preprosto in zakaj potratno s
+pomnilnikom. Implicitni GEMM: isti izračun brez vmesne matrike. Slika~\ref{fig:im2col}.}
+
+\section{Arhitektura GPE in programski model CUDA}
+\subsection{Niti, snopi in pretočni multiprocesorji}
+\opomba{Mreža \eng{grid}, bloki, niti; snop \eng{warp} 32 niti; SM; zasedenost \eng{occupancy}.}
+\subsection{Pomnilniška hierarhija}
+\opomba{Registri, deljeni pomnilnik, L1/L2, globalni (DRAM), konstantni pomnilnik
+(oddajanje vsem nitim snopa). Sektorji 32 B, združevanje dostopov \eng{coalescing}
+(primer z NHWC). Model strehe \eng{roofline} \cite{williams2009roofline}: aritmetična
+intenzivnost, meja pomnilnika in meja računanja.}
+\subsection{Tenzorska jedra in nižje natančnosti}
+\opomba{Ukazi MMA ($16\times8\times16$ za FP16, $16\times8\times32$ za INT8), FP16 z
+akumulacijo v FP32 \cite{micikevicius2018mixed}, TF32.}
+\subsection{Zagon jeder, tokovi in grafi CUDA}
+\opomba{Asinhroni zagoni, tokovi \eng{streams}, sinhronizacija, strošek zagona; grafi CUDA
+(zajem in ponovno predvajanje) \cite{cudaguide}.}
+
+\section{Platforma Jetson Orin Nano}
+\opomba{SoC: 6 jeder Cortex-A78AE, GPE Ampere (8 SM, sm\_87), skupni LPDDR5 (CPE in GPE si
+delita DRAM). Načini napajanja \texttt{nvpmodel} (7W, 15W, MAXN) in DVFS. Senzor INA3221 in
+tirnice VDD\_IN, VDD\_CPU\_GPU\_CV, VDD\_SOC \cite{jetsonorin}. Upravljani pomnilnik
+\texttt{cudaMallocManaged} in lastnost \texttt{concurrentManagedAccess = 0} (pomembno za
+razdelek~\ref{sec:pomnilnik}).}
+
+\section{Izvajalna okolja za sklepanje}
+\subsection{Darknet in cuDNN}
+\opomba{Darknet \cite{darknet} (izvirni avtor, vzdrževana različica Hank.ai \cite{darknethankai}),
+cuDNN \cite{chetlur2014cudnn}. Splošno ogrodje za učenje in sklepanje.}
+\subsection{TensorRT}
+\opomba{Optimizacija grafa, zlivanje plasti, izbira taktik, natančnosti, umerjanje INT8
+\cite{tensorrt}.}
+\subsection{CUTLASS}
+\opomba{Predloge C++ za GEMM in konvolucije: hierarhija ploščic (blok, snop, ukaz), cevovod
+\eng{stages}, epilog \cite{cutlass}.}
+\subsection{Prevajalniki za globoko učenje}
+\opomba{Kratko: TVM \cite{chen2018tvm}, Triton \cite{tillet2019triton}, zlivanje jeder kot
+pri FlashAttention \cite{dao2022flashattention}. Pozicioniranje: \lithium{} je ročno
+specializiran pogon za en model.}
+
+\section{Energijska učinkovitost sklepanja}
+\opomba{Moč proti energiji na sličico; mirovna poraba \eng{idle floor}; mejna energija
+(nad mirovno porabo); \emph{race-to-idle} proti enakomernemu tempu \eng{pacing}; vpliv DVFS.}
+
+\section{Kvantizacija}
+\opomba{Simetrična linearna kvantizacija, skala, celoštevilsko računanje z akumulacijo v
+INT32, ponovna kvantizacija \eng{requantization}, umerjanje \eng{calibration} na vzorcu
+podatkov, skale po tenzorju proti po kanalu \cite{jacob2018quantization,krishnamoorthi2018,nagel2021white}.}

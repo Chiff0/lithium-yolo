@@ -1,0 +1,90 @@
+% Konvolucija kot množenje matrik: im2col (primer 4x4, jedro 3x3), in zakaj implicitni GEMM te matrike ne zapiše.
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[slovene]{babel}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}}
+\usetikzlibrary{arrows.meta,calc,positioning}
+
+\definecolor{ink}{RGB}{35,35,35}
+\definecolor{mut}{RGB}{110,110,110}
+\definecolor{fIn}{RGB}{236,236,232}
+\definecolor{fWt}{RGB}{250,238,196}
+\definecolor{w1}{RGB}{42,120,214}
+\definecolor{w2}{RGB}{235,104,52}
+\definecolor{w3}{RGB}{27,175,122}
+\definecolor{w4}{RGB}{140,80,190}
+\colorlet{l1}{w1!20}
+\colorlet{l2}{w2!20}
+\colorlet{l3}{w3!20}
+\colorlet{l4}{w4!20}
+
+\newcommand{\cs}{0.42}
+
+\tikzset{
+  every node/.style={font=\sffamily\scriptsize, text=ink},
+  cell/.style={draw=ink!50, line width=0.3pt, minimum size=\cs cm, inner sep=0pt, font=\sffamily\tiny},
+  flow/.style={-{Stealth[length=4pt]}, line width=0.6pt, color=ink!80},
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+% ---------------------------------------------------------------- vhodna slika 4x4
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,0.75) {vhod $4\times4$};
+\foreach \y in {0,1,2,3}{
+  \foreach \x in {0,1,2,3}{
+    \pgfmathtruncatemacro{\v}{4*\y+\x+1}
+    \node[cell, fill=fIn] at ({(\x+0.5)*\cs},{-(\y+0.5)*\cs}) {\v};
+  }
+}
+\foreach \i/\j/\c in {0/0/w1, 1/0/w2, 0/1/w3, 1/1/w4}{
+  \pgfmathsetmacro{\o}{0.03+0.03*(\i+2*\j)}
+  \draw[\c, line width=1.1pt] ({\i*\cs+\o},{-\j*\cs-\o}) rectangle ({(\i+3)*\cs-\o},{-(\j+3)*\cs+\o});
+}
+\node[anchor=north, text=mut, align=center] at ({2*\cs},{-4*\cs-0.08}) {štiri okna $3\times3$\\(korak 1)};
+
+% ---------------------------------------------------------------- matrika
+\def\mx{3.55}
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (\mx-0.55,0.75) {matrika $M$ ($9\times4$)};
+\foreach \j in {0,1,2,3}{
+  \pgfmathtruncatemacro{\wx}{mod(\j,2)}
+  \pgfmathtruncatemacro{\wy}{int(\j/2)}
+  \foreach \i in {0,...,8}{
+    \pgfmathtruncatemacro{\dx}{mod(\i,3)}
+    \pgfmathtruncatemacro{\dy}{int(\i/3)}
+    \pgfmathtruncatemacro{\v}{4*(\wy+\dy)+\wx+\dx+1}
+    \pgfmathtruncatemacro{\jj}{\j+1}
+    \node[cell, fill=l\jj] at ({\mx+(\j+0.5)*\cs},{-(\i+0.5)*\cs}) {\v};
+  }
+}
+% uteži kot stolpec levo od matrike
+\foreach \i in {0,...,8}{
+  \pgfmathtruncatemacro{\k}{\i+1}
+  \node[cell, fill=fWt] at ({\mx-0.45},{-(\i+0.5)*\cs}) {$w_\k$};
+}
+\node[text=mut] at ({\mx-0.45},{-9*\cs-0.2}) {$\mathbf{w}$};
+% izhod pod matriko
+\foreach \j in {0,1,2,3}{
+  \pgfmathtruncatemacro{\jj}{\j+1}
+  \node[cell, fill=l\jj, draw=ink!80] at ({\mx+(\j+0.5)*\cs},{-9*\cs-0.5}) {$o_\jj$};
+}
+\node[anchor=west, text=mut] at ({\mx+4*\cs+0.1},{-9*\cs-0.5}) {$o_j=\sum_i w_i\,M_{ij}$};
+
+% puščica razvitja
+\draw[flow] (1.9,-0.9) -- node[above, text=mut] {im2col} (\mx-0.95,-0.9);
+
+% ---------------------------------------------------------------- razlaga
+\node[anchor=north west, align=left, text width=5.6cm] at (6.15,0.5) {%
+  \textbf{Konvolucija je množenje matrik.} Vsako okno razvijemo v stolpec; vsota produktov z jedrom je potem produkt
+  vektorja $\mathbf{w}$ z matriko $M$. Pri $K$ filtrih je $\mathbf{w}$ matrika $K\times9$.\\[5pt]
+  \textbf{Cena:} vsak vhodni element nastopa v več stolpcih. Pri tem primeru ima $M$ 36 števil namesto 16.
+  Pri prvi plasti YOLOv3-tiny ($3\times3$, 3 kanali, $416\times416$) iz $0{,}52\cdot10^{6}$ števil nastane
+  $4{,}7\cdot10^{6}$ (9-krat; \SI{9.3}{MB} v FP16), ki jih je treba zapisati in znova prebrati.\\[5pt]
+  \textbf{Implicitni GEMM} množi isto, a stolpce $M$ sestavlja sproti v registrih in deljenem pomnilniku:
+  matrike nikoli ne zapiše v pomnilnik.};
+
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,49 @@
+\chapter{Uvod}
+\label{pog:uvod}
+
+
+Glavni cilj dela je bil implementirati energijsko varcen pogon za sklepanje (inference engine) za robne naprave kot so Nvidia Jetson Orin Nano. 
+Projekt je namenjen primarno za robne naprave ki imajo omejeno energijsko porabo (npr. baterijsko napajanje) in vsebujejo CUDA jedra, najbolj vidimo 
+uporabo v robotiki. Prvo smo razvili naivno implementacijo ki je delovala, vendar je bila počasna in neučinkovita. Nato smo jo sproti optimizirali in 
+dokumentirali vsak korak, pri čemer smo merili hitrost in pravilnost (vsaka optimizacija je bila preverjena proti referenčnemu izhodu Darknet-a). 
+Rezultati so zadovoljivi, v primerjavi z TensorRT (industrijski standard) smo dosegli 6 procentov nižjo porabo energije pri fiksnih 30 slikah na sekundo.   
+
+\section{Motivacija}
+\opomba{
+\begin{itemize}
+  \item Zaznavanje objektov na robnih napravah \eng{edge}: kamere, roboti, droni; omejena poraba energije, npr. baterija
+  \item Pri vgrajenih napravah šteje energija na sličico in poraba pri fiksni hitrosti
+        (npr.\ \SI{30}{\slika\per\second}), ne samo največja prepustnost.
+  \item Običajni pristop: prenesemo obstoječe ogrodje (Darknet, TensorRT) in ga uporabimo.
+        Vprašanje: koliko lahko prihranimo z ročno napisano implementacijo?
+\end{itemize}}
+
+\section{Cilji in raziskovalno vprašanje}
+\opomba{Predlog raziskovalnega vprašanja: \emph{Koliko energije na sličico lahko prihrani
+namenski pogon za sklepanje v primerjavi s splošnimi ogrodji na napravi Jetson Orin Nano in
+iz katerih optimizacij izvirajo prihranki?}
+Cilji: (1) pogon \lithium{} od začetka v C++23/CUDA, (2) pravilnost, preverjena po plasteh
+proti Darknetu, (3) sistematična lestvica optimizacij z meritvijo hitrosti in moči po vsakem
+koraku, (4) poštena primerjava z Darknetom in TensorRT, (5) INT8, (6) zmanjšanje mirovne
+porabe naprave.}
+
+
+
+\section{Prispevki}
+\opomba{Kratek seznam s številkami (izpolnite po končnih meritvah):
+\begin{itemize}
+  \item pogon \lithium{}: \SI{418}{\slika\per\second} (9,7-krat hitreje kot prva različica na GPE), prepustnost 2\,\% pod
+        TensorRT FP16 z grafi CUDA in 6\,\% nad njim brez grafov, energija na sličico 6\,\% nižja;
+        pri \SI{30}{\slika\per\second} le \SI{0.43}{\watt} nad mirovno porabo (TensorRT \SI{0.51}{\watt}, Darknet \SI{1.72}{\watt});
+  \item lestvica 16 optimizacij z ločeno izmerjenim prispevkom vsake;
+  \item ugotovitev, da je bil največji posamezni prispevek prehod z upravljanega
+        \eng{managed} na napravni pomnilnik, ki ga orodja za profiliranje jeder ne pokažejo;
+  \item primerjava arhitekture izvajalnega grafa s TensorRT (kje zmaga kateri);
+  \item INT8 z umerjanjem na COCO in meritvijo natančnosti;
+  \item ponovljivo merilno ogrodje (vsak korak lestvice je zgrajen iz svoje zaveze v gitu).
+\end{itemize}}
+
+\section{Struktura dela}
+\opomba{En stavek na poglavje: poglavje~\ref{pog:ozadje} \dots, poglavje~\ref{pog:pogon}
+\dots, poglavje~\ref{pog:metodologija} \dots, poglavje~\ref{pog:rezultati} \dots,
+poglavje~\ref{pog:sklep} \dots}

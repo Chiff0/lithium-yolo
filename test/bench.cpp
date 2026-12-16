@@ -91,6 +91,14 @@ int main(int argc, char** argv)
     std::pmr::vector<lithium::act_t> pixels(
         static_cast<std::size_t>(input.c) * input.h * input.w, staging);
     input.data = pixels.data();
+    input.scale = lithium::input_scale;
+#ifdef LITHIUM_INT8
+    if (!lithium::load_scales(*network, lithium::scales_path(argv[1])))
+    {
+        std::puts("failed to load the int8 scales");
+        return 1;
+    }
+#endif
 
     auto loaded{lithium::preprocess(argv[3], input, network->image_channels)};
     if (!loaded)

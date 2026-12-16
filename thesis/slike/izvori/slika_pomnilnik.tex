@@ -1,0 +1,99 @@
+% Upravljani proti napravnemu pomnilniku na Jetson Orin Nano: čas sličice in strošek zagona jedra.
+% Vse vrednosti so izmerjene (FP16 + CUTLASS, 15 W), glej poglavje Rezultati.
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[slovene]{babel}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,calc,positioning}
+
+\definecolor{ink}{RGB}{35,35,35}
+\definecolor{mut}{RGB}{110,110,110}
+\definecolor{grid}{RGB}{225,225,220}
+\definecolor{cC}{RGB}{200,218,244}   % računanje
+\definecolor{cW}{RGB}{250,214,184}   % čakanje
+\definecolor{cH}{RGB}{214,214,208}   % procesor
+\definecolor{lC}{RGB}{42,120,214}
+\definecolor{lW}{RGB}{235,104,52}
+\definecolor{cD}{RGB}{140,140,136}
+
+\tikzset{
+  every node/.style={font=\sffamily\scriptsize, text=ink},
+  seg/.style={draw=ink!70, line width=0.4pt, inner sep=0pt, minimum height=0.55cm},
+}
+
+\newcommand{\sx}{1.22}   % cm na milisekundo
+\newcommand{\sy}{0.0}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+% ================================================================ (a) čas sličice
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,1.0) {(a) Čas ene sličice, od zagona do konca sinhronizacije};
+
+% mreža in os
+\foreach \t in {0,1,...,6}{
+  \draw[grid, line width=0.4pt] ({3.15+\t*\sx},0.35) -- ({3.15+\t*\sx},-4.0);
+  \node[anchor=north, text=mut] at ({3.15+\t*\sx},-4.0) {\t};
+}
+\node[anchor=north, text=mut] at ({3.15+3.5*\sx},-4.35) {čas [ms]};
+
+% upravljani pomnilnik
+\node[anchor=east, align=right] at (3.0,0) {upravljani\\pomnilnik};
+\node[seg, fill=cC, anchor=west, minimum width={2.709*\sx cm}] (a1) at (3.15,0) {2,71};
+\node[seg, fill=cW, anchor=west, minimum width={3.008*\sx cm}] (a2) at (a1.east) {3,01};
+\node[anchor=west] at ($(a2.east)+(0.1,0)$) {\textbf{5,72 ms}};
+\node[seg, fill=cH, anchor=west, minimum width={1.174*\sx cm}, minimum height=0.3cm] (h1) at (3.15,-0.52) {};
+\node[anchor=west, text=mut] at ($(h1.east)+(0.1,0)$) {CPE: zagon 34 jeder 1,17};
+
+% napravni pomnilnik
+\node[anchor=east, align=right] at (3.0,-1.55) {napravni\\pomnilnik};
+\node[seg, fill=cC, anchor=west, minimum width={2.729*\sx cm}] (b1) at (3.15,-1.55) {2,73};
+\node[seg, fill=cW, anchor=west, minimum width={0.195*\sx cm}] (b2) at (b1.east) {};
+\node[anchor=west] at ($(b2.east)+(0.1,0)$) {\textbf{2,92 ms}};
+\node[seg, fill=cH, anchor=west, minimum width={0.358*\sx cm}, minimum height=0.3cm] (h2) at (3.15,-2.07) {};
+\node[anchor=west, text=mut] at ($(h2.east)+(0.1,0)$) {CPE: zagon 0,36};
+
+% napravni pomnilnik + graf
+\node[anchor=east, align=right] at (3.0,-3.1) {napravni pomnilnik\\+ graf CUDA};
+\node[seg, fill=cC, anchor=west, minimum width={2.635*\sx cm}] (c1) at (3.15,-3.1) {2,64};
+\node[seg, fill=cW, anchor=west, minimum width={0.052*\sx cm}] (c2) at (c1.east) {};
+\node[anchor=west] at ($(c2.east)+(0.1,0)$) {\textbf{2,69 ms}};
+\node[seg, fill=cH, anchor=west, minimum width={0.026*\sx cm}, minimum height=0.3cm] (h3) at (3.15,-3.62) {};
+\node[anchor=west, text=mut] at ($(h3.east)+(0.1,0)$) {CPE: zagon 0,03};
+
+% legenda
+\node[seg, fill=cC, minimum width=0.35cm, minimum height=0.28cm] at (3.35,-4.95) {};
+\node[anchor=west] at (3.6,-4.95) {računanje GPE (hitrost brez čakanja)};
+\node[seg, fill=cW, minimum width=0.35cm, minimum height=0.28cm] at (3.35,-5.35) {};
+\node[anchor=west] at (3.6,-5.35) {čakanje po sinhronizaciji};
+
+% ================================================================ (b) strošek zagona
+\def\yb{-6.95}
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,{\yb+0.75}) {(b) Strošek enega zagona jedra takoj po sinhronizaciji};
+\newcommand{\ux}{0.145}   % cm na mikrosekundo
+\foreach \u in {0,10,20,30}{
+  \draw[grid, line width=0.4pt] ({3.15+\u*\ux},{\yb+0.35}) -- ({3.15+\u*\ux},{\yb-2.45});
+  \node[anchor=north, text=mut] at ({3.15+\u*\ux},{\yb-2.45}) {\u};
+}
+\node[anchor=north, text=mut] at ({3.15+15*\ux},{\yb-2.8}) {čas [\textmu s]};
+
+\node[anchor=east, align=right] at (3.0,{\yb-0.1}) {čakanje s\\vrtenjem (spin)};
+\node[seg, fill=cH, anchor=west, minimum width={3.9*\ux cm}, minimum height=0.36cm] (u1) at (3.15,{\yb+0.1}) {};
+\node[anchor=west] at ($(u1.east)+(0.1,0)$) {3,9 \quad napravni};
+\node[seg, fill=cD, anchor=west, minimum width={15.5*\ux cm}, minimum height=0.36cm] (u2) at (3.15,{\yb-0.3}) {};
+\node[anchor=west] at ($(u2.east)+(0.1,0)$) {\textbf{15,5} \quad upravljani};
+
+\node[anchor=east, align=right] at (3.0,{\yb-1.5}) {blokirajoča\\sinhronizacija};
+\node[seg, fill=cH, anchor=west, minimum width={6.5*\ux cm}, minimum height=0.36cm] (u3) at (3.15,{\yb-1.3}) {};
+\node[anchor=west] at ($(u3.east)+(0.1,0)$) {6,5 \quad napravni};
+\node[seg, fill=cD, anchor=west, minimum width={30.3*\ux cm}, minimum height=0.36cm] (u4) at (3.15,{\yb-1.7}) {};
+\node[anchor=west] at ($(u4.east)+(0.1,0)$) {\textbf{30,3} \quad upravljani};
+
+% opomba
+\node[anchor=west, text=mut, align=left, text width=11.2cm] at (0,{\yb-4.1})
+  {Modra: ko GPE računa neprekinjeno (zagoni brez vmesne sinhronizacije), je sličica pri vseh treh različicah enako dolga.
+   Razlika nastane šele po sinhronizaciji: Orin nima sočasnega dostopa do upravljanega pomnilnika (\texttt{concurrentManagedAccess = 0}).};
+
+\end{tikzpicture}
+\end{document}

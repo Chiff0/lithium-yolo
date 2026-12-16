@@ -156,6 +156,14 @@ int main(int argc, char** argv)
 
     Tensor input{pixels.data(), network->net.channels,
                  network->net.height, network->net.width};
+    input.scale = input_scale;
+#ifdef LITHIUM_INT8
+    if (!load_scales(*network, scales_path(root + "/yolov3-tiny-letterbox.cfg")))
+    {
+        std::puts("int8 scales missing");
+        return 2;
+    }
+#endif
 
     CPUBackend cpu;
 #ifdef LITHIUM_CUDA

@@ -76,12 +76,17 @@ def run_case(sampler, engine, cap, settle, window, series, tag):
         temp0 = gpu_temp()
         rpm0, pwm0 = common.fan()
         time.sleep(window)
+        t1 = time.monotonic()
         rpm1, pwm1 = common.fan()
         if not runner.alive():
             return None, runner.failure()
         rows = sampler.since(t0)
         reps = runner.since(t0)
+        power = common.describe([r[1] for r in rows])
         temp1 = gpu_temp()
+        # the runner flushes its frame log once a second; wait for the last flush
+        time.sleep(1.3)
+        frames = common.describe(runner.frames_between(t0, t1))
     finally:
         runner.stop()
 
@@ -104,6 +109,10 @@ def run_case(sampler, engine, cap, settle, window, series, tag):
         "fan_rpm": common.mean([rpm0, rpm1]),
         "fan_pwm": common.mean([pwm0, pwm1]),
         "samples": len(rows),
+        "frames": frames["n"], "lat_mean": frames["mean"], "lat_sd": frames["sd"],
+        "lat_min": frames["min"], "lat_p50": frames["p50"], "lat_p95": frames["p95"],
+        "lat_p99": frames["p99"], "lat_p999": frames["p999"], "lat_max": frames["max"],
+        "vdd_in_sd": power["sd"], "vdd_in_min": power["min"], "vdd_in_max": power["max"],
     }, ""
 
 
@@ -177,7 +186,9 @@ def main():
     fields = ["engine", "framework", "precision", "label", "caveat", "cap", "repeat",
               "fps", "ms", "duty", "vdd_in", "vdd_cpu_gpu_cv", "vdd_soc",
               "gpu_mhz", "gpu_load", "gpu_temp_start", "gpu_temp_end", "fan_rpm", "fan_pwm",
-              "j_per_frame", "j_per_frame_marginal", "compute_j_per_frame", "samples", "error"]
+              "j_per_frame", "j_per_frame_marginal", "compute_j_per_frame", "samples",
+              "frames", "lat_mean", "lat_sd", "lat_min", "lat_p50", "lat_p95", "lat_p99", "lat_p999",
+              "lat_max", "vdd_in_sd", "vdd_in_min", "vdd_in_max", "error"]
     results = []
     series = []
     total = len(todo) * len(caps) * a.repeats

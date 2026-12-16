@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <utility>
 
 
@@ -39,6 +40,15 @@ static int route_channels(const std::vector<lithium::Tensor>& outputs,
         sum += outputs[source].c;
     }
     return sum / groups;
+}
+
+static int padded_filters(int filters)
+{
+#ifdef LITHIUM_INT8
+    return (filters + 15) / 16 * 16;
+#else
+    return filters;
+#endif
 }
 
 static bool aliases_source(const lithium::LayerSpec& layer)
@@ -121,7 +131,7 @@ namespace lithium
                     auto pair{conv_dim(prev_h, prev_w, layer.pad, layer.size, layer.stride)};
                     tensor.h = pair.first;
                     tensor.w = pair.second;
-                    tensor.c = layer.filters;
+                    tensor.c = padded_filters(layer.filters);
                     break;
                 }
                 case LayerSpec::LayerType::Maxpool:
@@ -238,6 +248,17 @@ namespace lithium
             }
         }
 
+        for (auto& layer : network.layers)
+        {
+            const int padded{padded_filters(layer.spec.filters)};
+            if (layer.spec.type != LayerSpec::LayerType::Conv || padded == layer.spec.filters)
+                continue;
+            const std::size_t per_filter{layer.weights.weights.size() / static_cast<std::size_t>(layer.spec.filters)};
+            layer.weights.weights.resize(per_filter * padded, 0.0f);
+            layer.weights.biases.resize(padded, 0.0f);
+            layer.spec.filters = padded;
+        }
+
         return network;
     }
 
@@ -258,6 +279,34 @@ namespace lithium
             }
         }
         return false;
+    }
+
+    bool load_scales(Network& network, std::string_view path)
+    {
+        std::ifstream file{std::string(path)};
+        std::size_t index{};
+        float scale{};
+        std::size_t loaded{0};
+        while (file >> index >> scale)
+        {
+            if (index >= network.outputs.size() || !(scale > 0.0f))
+            {
+                return false;
+            }
+            network.outputs[index].scale = scale;
+            ++loaded;
+        }
+        return loaded == network.outputs.size();
+    }
+
+    std::string scales_path(std::string_view cfg)
+    {
+        std::string path{cfg};
+        if (path.size() > 4 && path.ends_with(".cfg"))
+        {
+            path.resize(path.size() - 4);
+        }
+        return path + ".int8";
     }
 
     bool fuses_upsample_route(const Network& network, std::size_t layer)

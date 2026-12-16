@@ -1,0 +1,82 @@
+% Zlito jedro prve plasti: ena nit izračuna en slikovni element izhoda (konvolucija 3x3, 16 filtrov, maxpool 2x2).
+\documentclass[tikz,border=3pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[slovene]{babel}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}}
+\usetikzlibrary{arrows.meta,calc,positioning,decorations.pathreplacing}
+
+\definecolor{ink}{RGB}{35,35,35}
+\definecolor{mut}{RGB}{110,110,110}
+\definecolor{w1}{RGB}{42,120,214}
+\definecolor{w2}{RGB}{235,104,52}
+\definecolor{w3}{RGB}{27,175,122}
+\definecolor{w4}{RGB}{140,80,190}
+\definecolor{fIn}{RGB}{236,236,232}
+\definecolor{fOut}{RGB}{205,232,204}
+\definecolor{fWt}{RGB}{250,238,196}
+
+\newcommand{\cs}{0.55}
+
+\tikzset{
+  every node/.style={font=\sffamily\scriptsize, text=ink},
+  box/.style={draw=ink!75, line width=0.45pt, rounded corners=1.5pt, inner sep=3pt, align=center},
+  flow/.style={-{Stealth[length=4pt]}, line width=0.55pt, color=ink!80},
+  pan/.style={font=\sffamily\scriptsize\bfseries, text=mut, anchor=west},
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+
+% ---------------------------------------------------------------- 1 vhodno okno
+\node[pan] at (0,0.75) {1\quad vhodno okno $4\times4\times3$};
+\foreach \y in {0,1,2,3}{
+  \foreach \x in {0,1,2,3}{
+    \node[draw=ink!45, line width=0.3pt, fill=fIn, minimum size=\cs cm, inner sep=0pt] (g\x\y) at ({(\x+0.5)*\cs},{-(\y+0.5)*\cs}) {};
+  }
+}
+% štiri 3x3 okna (rob nekoliko odmaknjen, da se ne prekrivajo)
+\foreach \i/\j/\c in {0/0/w1, 1/0/w2, 0/1/w3, 1/1/w4}{
+  \pgfmathsetmacro{\o}{0.035+0.03*(\i+2*\j)}
+  \draw[\c, line width=1.1pt] ({\i*\cs+\o},{-\j*\cs-\o}) rectangle ({(\i+3)*\cs-\o},{-(\j+3)*\cs+\o});
+}
+\node[anchor=north, text=mut] at ({2*\cs},{-4*\cs-0.05}) {stolpci $x_0{-}1\ldots x_0{+}2$};
+\node[anchor=south, rotate=90, text=mut] at (-0.12,{-2*\cs}) {vrstice $y_0{-}1\ldots y_0{+}2$};
+
+% ---------------------------------------------------------------- 2 štiri konvolucije
+\node[pan] at (3.45,0.75) {2\quad štiri konvolucije};
+\foreach \n/\c/\t [count=\k from 0] in {1/w1/{$(x_0,\,y_0)$}, 2/w2/{$(x_0{+}1,\,y_0)$}, 3/w3/{$(x_0,\,y_0{+}1)$}, 4/w4/{$(x_0{+}1,\,y_0{+}1)$}}{
+  \node[box, minimum width=2.55cm, minimum height=0.46cm, anchor=west, text width=2.3cm, align=left] (c\n) at (3.45,{-0.1-\k*0.62}) {\t};
+  \fill[\c] ($(c\n.north west)+(0,0)$) rectangle ($(c\n.south west)+(0.09,0)$);
+}
+\node[anchor=west, text=mut, align=left] at (3.45,-2.75) {vsaka: $\mathrm{acc}[16]$, 27 FMA na filter};
+% uteži
+\node[box, fill=fWt, minimum width=2.55cm] (wt) at (4.95,1.6) {uteži $16\cdot3\cdot3\cdot3=432$\\konstantni pomnilnik};
+\draw[flow] ($(wt.south)+(0.9,0)$) -- (5.85,0.16);
+% iz okna v konvolucije
+\draw[flow] (2.4,-1.1) -- (3.38,-1.1);
+
+% ---------------------------------------------------------------- 3 maksimum
+\node[pan] at (6.75,0.75) {3\quad maksimum};
+\node[box, minimum width=2.1cm, minimum height=1.3cm] (mx) at (7.8,-1.1) {$\max(\mathrm{acc}_1,\dots,\mathrm{acc}_4)[k]$\\[2pt]za vseh 16 filtrov};
+\foreach \n in {1,2,3,4}{ \draw[flow] (c\n.east) -- ++(0.28,0) |- ($(mx.west)+(0,{(2.5-\n)*0.24})$); }
+
+% ---------------------------------------------------------------- 4 bias, leaky, zapis
+\node[pan] at (0,-3.55) {4\quad $+\,b[k]$, leaky ReLU, pretvorba v FP16, zapis 32 zaporednih bajtov};
+\draw[flow] (mx.south) -- node[right=2pt, text=mut] {$+\,b[k]$, leaky} (7.8,-3.15) -- (7.8,-3.42);
+\foreach \k in {0,...,15}{
+  \node[draw=ink!70, line width=0.4pt, fill=fOut, minimum width=0.6cm, minimum height=0.5cm, inner sep=0pt]
+        (o\k) at ({0.3+\k*0.6},-4.3) {\k};
+}
+\draw[decorate, decoration={brace, mirror, amplitude=3pt}] ($(o0.south west)+(0,-0.05)$) -- node[below=4pt] {$16\times2\,\mathrm{B}=32\,\mathrm{B}$: en sektor pomnilnika} ($(o15.south east)+(0,-0.05)$);
+\node[anchor=west, text=mut] at (0,-5.45) {izhod: $\mathrm{out}[(p_y\cdot W/2+p_x)\cdot16+k]$, $\quad(p_x,p_y)=(x_0/2,\,y_0/2)$};
+
+% ---------------------------------------------------------------- opombe
+\node[anchor=west, text=mut, align=left] at (0,-6.2)
+  {Ena nit izračuna en slikovni element izhoda: $208\times208$ niti. Vmesni rezultat konvolucije\\
+   ($416\times416\times16$, približno \SI{5.5}{MB}) se nikoli ne zapiše v pomnilnik.};
+
+\end{tikzpicture}
+\end{document}

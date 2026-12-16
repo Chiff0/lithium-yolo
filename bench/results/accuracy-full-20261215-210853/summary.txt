@@ -1,0 +1,10 @@
+darknet_fp16               277169  mAP@0.5:0.95 0.0940  mAP@0.5 0.1941
+darknet_fp32               277130  mAP@0.5:0.95 0.0940  mAP@0.5 0.1942
+lithium_fp16_cutlass_graphs 277295  mAP@0.5:0.95 0.0938  mAP@0.5 0.1938
+lithium_fp32               277142  mAP@0.5:0.95 0.0939  mAP@0.5 0.1940
+lithium_int8               277708  mAP@0.5:0.95 0.0843  mAP@0.5 0.1881
+tensorrt_best_opt5         480000  mAP@0.5:0.95 0.0006  mAP@0.5 0.0014
+tensorrt_fp16              277353  mAP@0.5:0.95 0.0940  mAP@0.5 0.1942
+tensorrt_fp16_opt5         277348  mAP@0.5:0.95 0.0939  mAP@0.5 0.1938
+tensorrt_fp32              277194  mAP@0.5:0.95 0.0939  mAP@0.5 0.1940
+tensorrt_int8              479997  mAP@0.5:0.95 0.0005  mAP@0.5 0.0011
