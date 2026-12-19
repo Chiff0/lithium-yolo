@@ -1,11 +1,9 @@
-% OSNUTEK: besedilo je pripravilo orodje UI (Claude) iz gradivo/03_pogon_dejstva.md. Razdelek »Upravljanje pomnilnika«
-% vsebuje avtorjeva odstavka (prvi in drugi), ki ju je UI le popravilo. Del »Kvantizacija INT8« je nastal s pomočjo UI.
 \chapter{Pogon za sklepanje \lithium}
 \label{pog:pogon}
 
-Pogon \lithium{} je od začetka napisan v jezikih C++23 in CUDA (okoli \num{3600} vrstic v mapi \texttt{src/}). Začel je kot
-učbeniška zasnova (im2col in cuBLAS, FP32, eno jedro na operacijo) s \SI{43.1}{\slika\per\second}, končal pa pri
-\SI{418.4}{\slika\per\second} (9,7-krat hitreje) po šestnajstih posamično zapisanih in posamično izmerjenih korakih.
+Pogon \lithium{} je od začetka napisan v jezikih C++23 in CUDA. Začel je kot
+učbeniška zasnova (im2col in cuBLAS, FP32, eno jedro na operacijo) s \SI{43.1}{\slika\per\second}, končali pa smo pri
+\SI{567}{\slika\per\second} po šestnajstih posamično zapisanih in posamično izmerjenih korakih.
 Dva koraka prispevata največ: implicitni GEMM s knjižnico CUTLASS ($1{,}71\times$) in opustitev upravljanega
 pomnilnika ($1{,}68\times$); preostali so med 2 in 25\,\%. V tem poglavju vsak korak opišemo po vzorcu: problem, sprememba,
 zakaj pomaga. Številke z intervali zaupanja so zbrane v poglavju~\ref{pog:rezultati} (tabela~\ref{tab:lestvica-statistika}); tu se

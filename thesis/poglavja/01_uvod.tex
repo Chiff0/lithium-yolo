@@ -4,23 +4,23 @@
 \label{pog:uvod}
 
 Glavni cilj dela je bil izdelati energijsko varčen pogon za sklepanje \eng{inference engine} za robne naprave,
-kot je NVIDIA Jetson Orin Nano. Take naprave imajo omejeno energijsko porabo (na primer baterijsko napajanje) in vsebujejo
+kot je NVIDIA Jetson serija naprav. Take naprave imajo omejeno energijsko porabo (na primer baterijsko napajanje) in vsebujejo
 grafično procesno enoto s CUDA jedri, največ pa jih srečamo v robotiki. Najprej smo izdelali naivno različico, ki je
 delovala, vendar je bila počasna in neučinkovita. Nato smo jo korak za korakom optimizirali ter po vsakem koraku izmerili
-hitrost in pravilnost: vsaka optimizacija je bila preverjena proti referenčnemu izhodu Darknet. Končni pogon pri
+hitrost in pravilnost: vsaka optimizacija je bila preverjena proti referenčnemu izhodu Darknet-a. Končni pogon pri
 obdelavi \SI{30}{\slika\per\second} porabi le \SI{0.43}{\watt} več kot naprava v mirovanju, kar je manj kot pri
 TensorRT (\SI{0.51}{\watt}), industrijskem standardu za to področje.
 
 \section{Motivacija}
 Zaznavanje objektov na robnih napravah \eng{edge devices} je sestavni del sodobnih sistemov, od mobilnih robotov in
 brezpilotnih letalnikov do pametnih kamer. Taki sistemi so pogosto napajani iz baterije ali iz omejenega vira, zato
-je poraba energije ena od pomembnih omejitev; ob njej štejeta še zakasnitev in cena naprave. Za razliko od strežnikov je
+je poraba energije ena od pomembnejših omejitev okoli katere moremo oblikovati sistem. Za razliko od strežnikov je
 pri vgrajenih napravah pomembnejša energija, porabljena za eno sliko, in poraba pri fiksni hitrosti
 (na primer \SI{30}{\slika\per\second}, kolikor jih zajame običajna kamera), kot pa največja možna prepustnost.
 
-Običajni pristop je, da obstoječe ogrodje (Darknet, TensorRT) prenesemo na ciljno napravo in ga uporabimo. To je hitro in
+Običajni pristop je, da uporabimo obstoječe ogrodje (Darknet, TensorRT) ter ga prenesemo na ciljno napravo. To je hitro in
 zanesljivo, a ogrodje je splošno: podpira številne modele, razporeditve podatkov in strojne različice. Zanima nas, koliko
-lahko prihranimo, če za en sam, znan model napišemo specializiran pogon, in iz katerih sprememb ti prihranki izvirajo.
+lahko prihranimo, če za en sam, znan model napišemo specializiran pogon, in katere nadgraditve prinesejo največjo izboljšavo.
 Pri tem nas ne zanima le hitrejše delovanje: hitrejši pogon porabi manj časa, ne nujno pa tudi manj energije, saj se pri
 fiksni hitrosti poraba naprave ne zmanjšuje sorazmerno s časom (poglavje~\ref{pog:rezultati}).
 
@@ -30,12 +30,12 @@ splošnimi ogrodji na napravi Jetson Orin Nano in iz katerih optimizacij izviraj
 naslednje cilje:
 \begin{enumerate}
   \item izdelati pogon \lithium{} od začetka v jezikih C++23 in CUDA, brez odvisnosti od ogrodij za globoko učenje
-        (uporabljamo le knjižnici cuBLAS in CUTLASS);
-  \item pravilnost pogona preveriti po plasteh proti referenčnemu izpisu orodja Darknet;
+        (uporabljamo le knjižnici cuBLAS in pozneje CUTLASS);
+  \item zagotoviti da so izračuni na vsaki plasti nevronske mreže enaki Darknet-ovemu;
   \item izdelati sistematično lestvico optimizacij z meritvijo hitrosti in moči po vsakem koraku;
   \item pošteno primerjati pogon z orodjema Darknet in TensorRT, pri čemer vsa okolja opravljajo isto delo;
-  \item izdelati različico INT8 in izmeriti njen vpliv na natančnost;
-  \item preveriti, koliko se da zmanjšati mirovno porabo same naprave, ki pri nizkih hitrostih prevladuje.
+  \item uteži kvantizirati na različne podatkovne tipe (FP32, TF32, FP16, INT8) in izmeriti njihov vpliv na natančnost in hitrost;
+  \item preveriti, koliko se da zmanjšati mirovno porabo same naprave, ki pri nizkih hitrostih močno prevladuje.
 \end{enumerate}
 
 \section{Prispevki}
@@ -52,22 +52,20 @@ Delo prispeva naslednje.
   \item Ugotovitev, da je bil največji posamezni prispevek prehod z upravljanega na napravni pomnilnik, ki ga orodja
         za profiliranje jeder ne pokažejo (razdelek~\ref{sec:pomnilnik}).
   \item Primerjava arhitekture izvajalnega grafa s TensorRT.
-  \item Različica INT8 z umerjanjem na podatkih COCO in meritvijo natančnosti (razdelek~\ref{sec:int8}).
   \item Ponovljivo merilno ogrodje: vsak korak lestvice je zgrajen iz svoje zaveze v gitu.
 \end{itemize}
 
 \section{Uporaba orodij umetne inteligence}
 \label{sec:uporaba-ui}
-\preveri{besedilo uskladite z mentorjem in z navodili UL (Smernice UL za uporabo UI, junij 2026); navedite orodje, datum, namen in dele dela; po predelavi besedila posodobite, kaj je v njem še od UI}
 Pri delu so bila uporabljena orodja umetne inteligence (Claude, Anthropic, prek okolja Claude Code, december 2026) za:
-(1) razvoj dela izvorne kode, med drugim celotne različice INT8 (razdelek~\ref{sec:int8}); (2) pripravo merilnih in statističnih
+(1) razvoj dela izvorne kode, med drugim kvantizacije na INT8 (razdelek~\ref{sec:int8}); (2) pripravo merilnih in statističnih
 skript ter slik; (3) prvi osnutek besedila poglavij, ki ga je orodje pripravilo na podlagi meritev, zapiskov in izvorne kode.
 Merilne skripte je na napravi zaganjalo orodje, meritve pa potekajo na avtorjevi opremi. Avtor je odgovoren za vsebino, številke in sklepe.
 
 \section{Struktura dela}
 V poglavju~\ref{pog:ozadje} predstavimo model YOLOv3-tiny, pretvorbo konvolucije v množenje matrik, arhitekturo GPE in
 platformo Jetson ter obstoječa izvajalna okolja. Poglavje~\ref{pog:pogon} opisuje zasnovo pogona \lithium{}, vsako
-optimizacijo s problemom, rešitvijo in učinkom, ter kvantizacijo INT8. Poglavje~\ref{pog:metodologija} razloži, kako smo
+optimizacijo s problemom, rešitvijo in učinkom. Poglavje~\ref{pog:metodologija} razloži, kako smo
 merili hitrost, moč in natančnost, poglavje~\ref{pog:rezultati} pa prikaže rezultate, med njimi lestvico optimizacij,
 primerjavo s TensorRT in Darknet, načine napajanja in mirovno porabo. Poglavje~\ref{pog:sklep} povzame ugotovitve in
 nakaže nadaljnje delo.

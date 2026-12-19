@@ -4,7 +4,7 @@
 \label{pog:ozadje}
 
 V tem poglavju razložimo vse, kar bralec potrebuje za razumevanje poglavij~\ref{pog:pogon}--\ref{pog:rezultati}: model, ki ga poganjamo,
-pretvorbo konvolucije v množenje matrik, zgradbo grafične procesne enote (GPE), platformo Jetson Orin Nano, obstoječa
+pretvorbo konvolucije v množenje matrik, zgradbo GPE, platformo Jetson Orin Nano, obstoječa
 izvajalna okolja ter osnove kvantizacije in merjenja energije.
 
 \section{Konvolucijske nevronske mreže in zaznavanje objektov}
@@ -18,8 +18,9 @@ izvajalna okolja ter osnove kvantizacije in merjenja energije.
   \label{fig:tenzor}
 \end{figure}
 Barvna slika velikosti $H\times W$ je sestavljena iz treh matrik, po eni za rdečo, zeleno in modro barvo. Zapišemo jo kot
-tenzor oblike $H\times W\times C$, pri čemer je $C=3$ število kanalov. Računalniški pomnilnik je ravna vrsta celic,
-tenzor pa je treba preslikati v en sam indeks (slika~\ref{fig:tenzor}). Pri tem se v praksi uporabljata dve razporeditvi.
+tenzor oblike $H\times W\times C$, pri čemer je $C=3$ število kanalov kjer vsak kanal predstavlja svojo barvo. V pomnilniku je slika predstavljena kot zaporeden 
+seznam elementov v eni dimenziji, zato je vsak element v tenzorju potrebno preslikati v ustrezen indeks (slika~\ref{fig:tenzor}).
+Pri tem se v praksi uporabljata dve razporeditvi.
 Pri razporeditvi NCHW, ki jo uporablja Darknet, so vsi elementi enega kanala skupaj, element $(c,h,w)$ pa leži na indeksu
 \begin{equation}
   i_\text{NCHW}(c,h,w) = (c\cdot H + h)\cdot W + w .
@@ -30,9 +31,9 @@ Pri razporeditvi NHWC so skupaj kanali enega slikovnega elementa:
 \end{equation}
 Vrstni red ni zgolj stvar dogovora. Niti na GPE izvajajo ukaze v skupinah in so hitre, kadar sosednje niti berejo
 sosednje naslove (razdelek~\ref{sec:gpu-pomnilnik}). Če vsaka nit obdeluje en slikovni element in potrebuje vse
-njegove kanale, ti pri NHWC ležijo skupaj, pri NCHW pa so med seboj oddaljeni za $HW$ elementov. NHWC je tudi pogoj
-za učinkovita jedra, ki uporabljajo tenzorska jedra GPE. Zato pogon \lithium{} v koraku~05 preide z NCHW na NHWC
-(razdelek~\ref{sec:optimizacije}). V obeh primerih obravnavamo eno sliko naenkrat (velikost paketa je 1).
+njegove kanale, ti pri NHWC ležijo skupaj, pri NCHW pa so med seboj oddaljeni za $HW$ elementov. NHWC razporeditev 
+je tudi pogoj za učinkovita jedra, ki uporabljajo tenzorska jedra GPE, zato pogon \lithium{} v koraku~05 preide z NCHW na NHWC
+(razdelek~\ref{sec:optimizacije}). 
 
 \subsection{Konvolucijska plast}
 Konvolucijska plast s $K$ filtri velikosti $R\times S$ preslika vhodni tenzor $x$ z $C$ kanali v izhodni tenzor $y$ z $K$ kanali.
@@ -64,13 +65,13 @@ mogoče združiti z utežmi konvolucije (razdelek~\ref{sec:optimizacije}).
   \label{fig:yolov3tiny}
 \end{figure}
 Družina YOLO \cite{redmon2016yolo} zaznavanje objektov obravnava kot en sam regresijski problem: ena nevronska mreža iz
-cele slike v enem prehodu napove okvirje in razrede objektov. Tretja različica \cite{redmon2018yolov3} napoveduje na več
+cele slike v enem prehodu napove okvirje \eng{bounding boxes} in razrede objektov. Tretja različica \cite{redmon2018yolov3} napoveduje na več
 ločljivostih in uporablja sidrne okvirje \eng{anchor boxes}. YOLOv3-tiny je pomanjšana različica za šibkejšo strojno
 opremo; v tem delu jo uporabljamo pri vhodu $416\times416$ in na podatkovni zbirki COCO \cite{lin2014coco} z 80 razredi.
 
-Slika~\ref{fig:yolov3tiny} prikazuje celotno mrežo. Sestavlja jo 24 plasti: 13 konvolucijskih, 6 plasti združevanja z
-maksimumom, 2 plasti \texttt{route} (združevanje ali ponovna uporaba izhodov prejšnjih plasti), ena plast povečave
-\texttt{upsample} in 2 plasti \texttt{yolo}. Skupaj ima 8,86 milijona parametrov (\SI{17.7}{MB} pri FP16) in za eno sliko
+Slika~\ref{fig:yolov3tiny} prikazuje celotno nevronsko mrežo. Sestavlja jo 24 plasti: 13 konvolucijskih, 6 \texttt{maxpool} plasti, 2 \texttt{route} plasti (združevanje ali ponovna uporaba izhodov prejšnjih plasti), 
+ena \texttt{upsample} plast (povečanje prostorske ločljivosti) in 2 \texttt{yolo} plasti. 
+Skupaj ima 8,86 milijonov parametrov (\SI{17.7}{MB} pri FP16) in za eno sliko
 porabi \SI{5.565}{\giga\flop}, če štejemo le konvolucije. Plasti 12 in 21 sta skupaj odgovorni za polovico operacij
 (29\,\% in 21\,\%). Prva plast ima le 2,7\,\% operacij, ker ima samo tri vhodne kanale; to postane pomembno v
 razdelku~\ref{sec:optimizacije}.
@@ -78,14 +79,14 @@ razdelku~\ref{sec:optimizacije}.
 Mreža ima dve glavi: pri ločljivosti $13\times13$ (zaznava večje objekte) in $26\times26$ (manjše). Druga se napaja iz
 povečane poti, ki se zveže z zgodnejšim izhodom. Vsaka celica napove tri okvirje, vsak z 4 koordinatami, oceno
 objektnosti in 80 verjetnostmi razredov, torej $3\times(4+1+80)=255$ kanalov. Napoved pretvorimo v okvir po
-Darknetovi konvenciji: za celico $(c_x,c_y)$ in sidro $(p_w,p_h)$ je
+konvenciji: za celico $(c_x,c_y)$ in sidro $(p_w,p_h)$ je
 \begin{align}
   b_x &= \frac{\sigma(t_x)+c_x}{W_\text{mreža}}, & b_y &= \frac{\sigma(t_y)+c_y}{H_\text{mreža}}, \\
   b_w &= \frac{e^{t_w}\,p_w}{W_\text{vhod}}, & b_h &= \frac{e^{t_h}\,p_h}{H_\text{vhod}},
 \end{align}
-kjer je $\sigma$ sigmoidna funkcija; objektnost in verjetnosti razredov dobimo prav tako s sigmoido, ocena zaznave pa je
+kjer je $\sigma$ sigmoidna funkcija; objektnost in verjetnosti razredov dobimo prav tako s $\sigma$, ocena zaznave pa je
 njihov produkt. Prekrivajoče se okvirje odstranimo s postopkom NMS \eng{non-maximum suppression} za vsak razred
-posebej. V pogonu \lithium{} sigmoida in množenje sidra spadata v plast \texttt{yolo}, dekodiranje v okvirje in NMS pa se
+posebej. V pogonu \lithium{} $\sigma$ in množenje sidra spadata v plast \texttt{yolo}, dekodiranje v okvirje in NMS pa se
 izvedeta zunaj merjenega dela (razdelek~\ref{sec:enota}).
 
 \subsection{Konvolucija kot množenje matrik}
@@ -97,12 +98,11 @@ izvedeta zunaj merjenega dela (razdelek~\ref{sec:enota}).
   element se pojavi v več stolpcih. Implicitni GEMM stolpce sestavi sproti in matrike ne zapiše v pomnilnik.}
   \label{fig:im2col}
 \end{figure}
-Za množenje matrik GEMM \eng{general matrix multiplication} obstajajo zelo optimizirane knjižnice, zato je naravna
-zamisel, da konvolucijo prevedemo nanj \cite{chellapilla2006}. Postopek im2col vsako okno $R\times S\times C$ vhodne
-slike razvije v en stolpec matrike $M$ velikosti $(CRS)\times(H_\text{out}W_\text{out})$. Uteži vseh $K$ filtrov tvorijo
-matriko $K\times CRS$, njun produkt pa je izhod ($K\times H_\text{out}W_\text{out}$); slika~\ref{fig:im2col}. Postopek je
-preprost, a potraten s pomnilnikom: vsak vhodni element se pojavi do $RS$-krat. Pri prvi plasti ($416\times416$ slikovnih
-elementov, 27 elementov na okno) ima matrika $M$ okoli 4,7 milijona elementov, to je \SI{18.7}{MB} pri FP32, medtem
+Za množenje matrik GEMM \eng{general matrix multiplication} obstajajo zelo optimizirane knjižnice, zato ima smisel da jo uporabimo za izračun konvolucije \cite{chellapilla2006}. 
+Postopek im2col vsako okno $R\times S\times C$ vhodne slike razvije v en stolpec matrike $M$ velikosti $(CRS)\times(H_\text{out}W_\text{out})$. 
+Uteži vseh $K$ filtrov tvorijo matriko $K\times CRS$, njun produkt pa je izhod ($K\times H_\text{out}W_\text{out}$); slika~\ref{fig:im2col}. 
+Postopek je preprost, a pomnilniško zelo neučinkovit: vsak vhodni element se pojavi do $RS$-krat. 
+Pri prvi plasti ($416\times416$ slikovnih elementov, 27 elementov na okno) ima matrika $M$ okoli 4,7 milijona elementov, to je \SI{18.7}{MB} pri FP32, medtem
 ko je vhodna slika velika le $\approx$\SI{1}{MB}.
 
 \emph{Implicitni GEMM} izračuna isti produkt, vendar stolpce matrike $M$ sestavlja sproti med nalaganjem ploščic v
@@ -113,14 +113,14 @@ hitri pomnilnik in matrike nikoli ne zapiše v glavni pomnilnik. Tako deluje kon
 \subsection{Niti, snopi in pretočni multiprocesorji}
 Programski model CUDA organizira računanje v tri ravni. Jedro \eng{kernel} je funkcija, ki jo izvede mreža \eng{grid}
 blokov niti; vsak blok je skupina niti, ki si deli hiter pomnilnik in se lahko sinhronizira. Strojna enota GPE, v kateri
-se izvaja blok, je pretočni multiprocesor \eng{streaming multiprocessor}, SM. GPE ima več SM, na primer 8 pri
-platformi Jetson Orin Nano. Niti bloka se izvajajo v skupinah po 32, imenovanih snopi \eng{warps}, ki izvajajo
+se izvaja blok, je SM \eng{streaming multiprocessor}. GPE ima več SM, na primer 8 pri
+platformi Jetson Orin Nano Super. Niti bloka se izvajajo v skupinah po 32, imenovanih snopi \eng{warps}, ki izvajajo
 isti ukaz hkrati. SM skriva zakasnitev pomnilnika tako, da preklopi na drug snop, ki je pripravljen. Delež
 razpoložljivih snopov, ki jih SM dejansko drži v pripravljenosti, imenujemo zasedenost \eng{occupancy}.
 
 \subsection{Pomnilniška hierarhija}
 \label{sec:gpu-pomnilnik}
-Pomnilnik GPE je razdeljen na ravni, ki so tem hitrejše, čim manjše so. Najhitrejši so registri posamezne niti, sledita
+Pomnilnik GPE je razdeljen na ravni, ki so hitrejše, čim manjše so. Najhitrejši so registri posamezne niti, sledita
 deljeni pomnilnik bloka in predpomnilnika L1 in L2, najpočasnejši in največji pa je globalni pomnilnik (DRAM).
 Posebnost je konstantni pomnilnik: ko vse niti snopa berejo isti naslov, se vrednost odda vsem naenkrat. To izkoristimo
 pri utežeh prve plasti (razdelek~\ref{sec:optimizacije}).
@@ -149,12 +149,12 @@ nato pa se z enim klicem ponovno predvaja.
 
 \section{Platforma Jetson Orin Nano}
 Jetson Orin Nano (različica Super, 8\,GB) je vgrajen sistem na čipu \eng{system on chip}. Vsebuje šest jeder CPE
-Cortex-A78AE, GPE arhitekture Ampere z 8 SM (zmogljivost računanja 8.7, \texttt{sm\_87}) in skupni pomnilnik
-LPDDR5, ki si ga delita CPE in GPE \cite{jetsonorin}. \preveri{število CUDA jeder (1024), tenzorskih jeder (32), pasovna širina (102 GB/s) in 67 TOPS INT8 po NVIDIA-ini specifikaciji}
+Cortex-A78AE, GPE arhitekture Ampere z 8 SM (zmogljivost računanja 8.7, \texttt{sm\_87}) z 1024 CUDA jedri ter 32 tenzorskimi jedri in skupni pomnilnik
+8GB 128-bit LPDDR5 (102 GB/s), ki si ga delita CPE in GPE \cite{jetsonorin}. 
 Ker je DRAM skupen, ni ločenega prenosa med gostiteljem in napravo kot pri namiznih karticah, kar upravljani pomnilnik
 (\texttt{cudaMallocManaged}) naredi na videz zelo ugoden. Pokazali bomo, da je to zavajajoče
 (razdelek~\ref{sec:pomnilnik}): naprava poroča \texttt{concurrentManagedAccess = 0}, kar pomeni, da CPE in GPE ne smeta
-hkrati dostopati do upravljanega pomnilnika.
+hkrati dostopati do upravljanega pomnilnika, kar se je izkazalo kot veliki problem. 
 
 Naprava ima več načinov napajanja, ki jih nastavimo z orodjem \texttt{nvpmodel}: \SI{7}{\watt}, \SI{15}{\watt}
 in \texttt{MAXN}, ki se razlikujejo po številu aktivnih jeder in najvišjih frekvencah. V načinu \SI{15}{\watt}, v katerem
@@ -170,7 +170,7 @@ Moč merimo z vezjem INA3221 na nosilni plošči, ki meri napetost in tok na tre
 Darknet \cite{darknet} je ogrodje za nevronske mreže v jeziku C, ki ga je napisal avtor modelov YOLO; model YOLOv3-tiny,
 ki ga uporabljamo, je izvorno izdelan prav v njem. Uporabljamo vzdrževano različico podjetja Hank.ai \cite{darknethankai}.
 Konvolucije izvaja s knjižnico cuDNN \cite{chetlur2014cudnn}, ki vsebuje zelo optimizirana jedra za primitive globokega
-učenja. Gre za splošno ogrodje za učenje in sklepanje.
+učenja. Gre za splošno ogrodje za učenje in sklepanje ter eno bolj popularnih odprto kodnih \eng{open source} projektov. 
 
 \subsection{TensorRT}
 TensorRT \cite{tensorrt} je NVIDIA-in optimizator in izvajalnik za sklepanje. Iz grafa modela (pri nas ONNX) zgradi
@@ -180,7 +180,7 @@ napravah NVIDIA, zato je naša glavna primerjava.
 
 \subsection{CUTLASS}
 \label{sec:cutlass}
-CUTLASS \cite{cutlass} je zbirka predlog jezika C++ za GEMM in konvolucije, ki izpostavlja gradnike, iz katerih so
+CUTLASS \cite{cutlass} je zbirka predlog jezika C++ in Python za GEMM in konvolucije, ki izpostavlja gradnike, iz katerih so
 sestavljena jedra knjižnice cuBLAS. Računanje razdeli hierarhično: ploščica na ravni bloka niti, ploščica na ravni snopa
 in ukaz na ravni tenzorskega jedra. Preko \emph{cevovoda} \eng{stages} nalaganje naslednje ploščice iz globalnega pomnilnika
 prekrije z računanjem trenutne. Pomemben del je epilog \eng{epilogue}: operacije, ki se izvedejo na rezultatu, preden se
@@ -197,7 +197,7 @@ vendar je jedra napisal ročno za en sam model.
 Moč $P$ (vati) je hitrost porabe energije, energija na sliko pa je $E = P/f$, kjer je $f$ hitrost obdelave. Pogon, ki je dvakrat
 hitrejši, ni nujno dvakrat varčnejši: če poraba narašča s hitrostjo, ostane energija na sliko podobna. Naprava zaradi
 preostanka vezij porabi tudi v mirovanju (mirovna poraba \eng{idle floor}, $P_\text{idle}$); na izbrani plošči je to okoli
-\SI{4.9}{\watt}, kar je več kot poraba obdelave pri \SI{30}{\slika\per\second}. Zato uvedemo mejno energijo na sliko
+\SI{4.9}{\watt}, kar je dosti več kot poraba obdelave pri \SI{30}{\slika\per\second}. Zato uvedemo mejno energijo na sliko
 $E_\text{m} = (P - P_\text{idle})/f$, ki pripiše pogonu le tisto, česar mirovanje ne bi porabilo.
 
 Pri nizkih hitrostih je smiselno ločiti dve strategiji. Pri \emph{race-to-idle} pogon sliko obdela čim hitreje in nato
