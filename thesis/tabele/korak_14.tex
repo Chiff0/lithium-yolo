@@ -1,0 +1,17 @@
+% ustvarjeno z bench/stats.py, ne urejajte ročno
+\begin{table}[htbp]
+\centering\scriptsize
+\caption{Korak 14 (grafi CUDA) v primerjavi s prejšnjim korakom, orodjem Darknet in orodjem TensorRT (15\,W, isto delo na sliko). Stolpec $\times$ pove, kolikokrat je ta korak hitrejši od vrstice (95\,\% interval zaupanja). Moč je podana nad mirovno porabo (4{,}87\,W) pri \SI{30}{\slika\per\second}, energija pri neomejeni hitrosti.}
+\label{tab:korak-14}
+\begin{tabular}{lrrrrr}
+\toprule
+& sl/s & $\times$ ta korak & p99 [ms] & nad mir. [W] & mJ/sl. \\
+\midrule
+prejšnji korak (13) & $343{,}5 \pm 0{,}5$ & $1{,}08$ [1{,}08; 1{,}09] & 2{,}94 & 0{,}47 & 29{,}0 \\
+\textbf{ta korak (14)} & $372{,}3 \pm 0{,}7$ & -- & 2{,}72 & 0{,}44 & 27{,}4 \\
+Darknet cuDNN FP16 & $98{,}4 \pm 0{,}3$ & $3{,}78$ [3{,}77; 3{,}79] & 10{,}27 & 1{,}72 & 103{,}1 \\
+TensorRT FP16 & $397{,}0 \pm 0{,}9$ & $0{,}94$ [0{,}94; 0{,}94] & 2{,}55 & 0{,}52 & 28{,}0 \\
+TensorRT FP16 + graf & $427{,}9 \pm 0{,}7$ & $0{,}87$ [0{,}87; 0{,}87] & 2{,}37 & 0{,}51 & 26{,}8 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,49 +1,88 @@
+% OSNUTEK: besedilo je pripravilo orodje UI (Claude) iz gradivo/03_pogon_dejstva.md. Razdelek »Upravljanje pomnilnika«
+% vsebuje avtorjeva odstavka (prvi in drugi), ki ju je UI le popravilo. Del »Kvantizacija INT8« je nastal s pomočjo UI.
 \chapter{Pogon za sklepanje \lithium}
 \label{pog:pogon}
 
-\opomba{Jedro dela (okvirno 15–20 strani). Vsaka optimizacija: kaj je bil problem
-(z dokazom iz profila ali meritve), kaj smo spremenili, zakaj pomaga. Številke same
-pridejo v poglavje~\ref{pog:rezultati}; tu se nanje le sklicujte (tabela~\ref{tab:lestvica-statistika}).}
+Pogon \lithium{} je od začetka napisan v jezikih C++23 in CUDA (okoli \num{3600} vrstic v mapi \texttt{src/}). Začel je kot
+učbeniška zasnova (im2col in cuBLAS, FP32, eno jedro na operacijo) s \SI{43.1}{\slika\per\second}, končal pa pri
+\SI{418.4}{\slika\per\second} (9,7-krat hitreje) po šestnajstih posamično zapisanih in posamično izmerjenih korakih.
+Dva koraka prispevata največ: implicitni GEMM s knjižnico CUTLASS ($1{,}71\times$) in opustitev upravljanega
+pomnilnika ($1{,}68\times$); preostali so med 2 in 25\,\%. V tem poglavju vsak korak opišemo po vzorcu: problem, sprememba,
+zakaj pomaga. Številke z intervali zaupanja so zbrane v poglavju~\ref{pog:rezultati} (tabela~\ref{tab:lestvica-statistika}); tu se
+nanje le sklicujemo.
 
 \section{Zasnova}
-\opomba{Cilji zasnove: brez odvisnosti od ogrodij (razen cuBLAS/CUTLASS), C++23, ločena
-zaledja \eng{backends} za CPE in GPE za skupnim vmesnikom \texttt{Backend}, en pomnilniški
-blok za vse vmesne tenzorje (poravnava na 64 elementov). Diagram komponent: razčlenjevalnik
-cfg/uteži $\rightarrow$ gradnja omrežja $\rightarrow$ \texttt{forward()} $\rightarrow$
-zaledje. Izbire ob prevajanju (CMake: \texttt{LITHIUM\_CUDA}, \texttt{LITHIUM\_FP32},
-\texttt{LITHIUM\_CUTLASS}, \texttt{LITHIUM\_GRAPHS}, \texttt{LITHIUM\_INT8}).}
+Pogon ima ločeni zaledji \eng{backends} za CPE in GPE za skupnim abstraktnim vmesnikom \texttt{Backend}, ki ponuja
+operacije konvolucije, združevanja, povečave, združevanja tenzorjev, plasti YOLO, prenosa in sinhronizacije. Razčlenjevalnik
+prebere datoteki cfg in uteži (format Darknet), \texttt{build\_network} izračuna oblike tenzorjev vseh 24 plasti, funkcija
+\texttt{forward()} pa jih po vrsti izvede prek zaledja in mu pri tem prepusti zlivanje, kjer ga graf dopušča. Vsi
+vmesni tenzorji ležijo v enem pomnilniškem bloku, vsak odmaknjen na večkratnik 64 elementov; CUTLASS namreč zahteva
+poravnane vrstice (nepravilna poravnava je pri tenzorjih s 255 kanali povzročala sesutje). Plast \texttt{route} z enim
+virom je zgolj vzdevek \eng{alias} na pomnilnik vira in ne kopira ničesar.
+
+Vrsta podatkov v aktivacijah je predlogovni tip \texttt{act\_t} (\texttt{float}, \texttt{\_\_half} ali \texttt{int8\_t}), pomožni
+funkciji \texttt{ld()} in \texttt{st()} pa pretvarjata v \texttt{float} in nazaj, tako da jedra vedno seštevajo v FP32
+(pri INT8 v \texttt{int}). Možnosti ob prevajanju določajo stikala CMake: \texttt{LITHIUM\_CUDA}, \texttt{LITHIUM\_FP32},
+\texttt{LITHIUM\_CUTLASS}, \texttt{LITHIUM\_GRAPHS} in \texttt{LITHIUM\_INT8}. Ista stikala uporabljamo pri lestvici
+optimizacij, da lahko zgradimo vsak stari korak (razdelek~\ref{sec:lestvica-gradnja}).
 
 \section{Razčlenjevanje modela in gradnja omrežja}
-\opomba{Format cfg in uteži Darknet; izračun oblik tenzorjev; plasti route in upsample;
-predprocesiranje z ohranjanjem razmerja \eng{letterbox}.}
+Format Darknet je sestavljen iz besedilne datoteke cfg, ki našteje plasti in njihove parametre, in binarne datoteke uteži.
+Razčlenjevalnik prebere plasti, uteži in parametre paketne normalizacije ter za vsako plast izračuna obliko izhoda
+(razdelek~\ref{sec:yolo}); plasti \texttt{route} in \texttt{upsample} se obravnavata kot posebna primera. Vhodno sliko
+pred vstopom v mrežo pripravimo s postopkom \emph{letterbox}: zmanjšamo jo na $416\times416$ ob ohranjanju razmerja
+stranic, preostanek pa zapolnimo z nevtralno vrednostjo. Pri tem uporabljamo isto celoštevilsko aritmetiko kot
+Darknet, da je vhod primerljiv.
 
 \section{Preverjanje pravilnosti}
 \label{sec:pravilnost}
-\opomba{Referenčni izpisi vseh 24 plasti iz Darknet; primerjava po plasteh z relativno
-napako $\max|\Delta| / \max|x|$; meja $10^{-5}$ za FP32; za FP16 pričakovana napaka reda
-$10^{-3}$. Test zajame tudi zlite plasti in ponovno predvajanje grafa (izhodi se pred
-zadnjim prehodom izničijo).}
+Vsaka številka v nadaljevanju velja le, če je pogon pravilen. Zato test \texttt{test\_reference} za eno referenčno sliko
+primerja izhod \emph{vsake} plasti z izpisom orodja Darknet. Mera je relativna napaka
+$\max|\Delta| / \max|x|$ po plasteh, meja pa je $10^{-5}$ za FP32. Pri FP32 uspeje vseh 24 plasti brez zlivanja in vseh
+18 primerjanih plasti z zlivanjem (šest jih zlitje odstrani), najslabša napaka je okoli $5\cdot10^{-6}$. Pri FP16 so
+napake reda $10^{-3}$ (od $6\cdot10^{-4}$ do $7\cdot10^{-3}$); to je pričakovano zaokroževanje, zato test FP16 po
+zasnovi označi za neuspešnega glede na tolerance FP32. Test vsak način požene trikrat in pred zadnjim prehodom vse izhode
+izniči, tako da preveri tudi ponovno predvajanje grafa CUDA, ne le zajema. Pravilnost celotnega sklepanja potrdi
+ocena natančnosti na zbirki COCO (razdelek~\ref{sec:natancnost}).
 
 \section{Izhodiščna izvedba na GPE}
-\opomba{Korak 01 lestvice: im2col + cuBLAS SGEMM, razporeditev NCHW, ločena jedra za
-paketno normalizacijo, aktivacijo, združevanje.}
+Korak~01 lestvice je učbeniška zasnova. Konvolucijo prevede z jedrom im2col in klicem \texttt{cublasGemmEx} v
+razporeditvi NCHW in FP32; paketna normalizacija, aktivacija, združevanje, \texttt{route}, \texttt{upsample} in YOLO so
+vsaka svoje jedro. Ta različica doseže \SI{43.1}{\slika\per\second}; pri \SI{30}{\slika\per\second} plošča porabi
+\SI{8.69}{\watt}. Različica na CPE (korak~00) doseže le \SI{0.26}{\slika\per\second} in je v lestvici le za primerjavo.
 
 \section{Optimizacije}
 \label{sec:optimizacije}
-\opomba{Razdelki sledijo lestvici (slika~\ref{fig:lestvica}). Pri vsakem: problem $\rightarrow$
-rešitev $\rightarrow$ učinek (sklic na korak).}
+Razdelki sledijo lestvici (slika~\ref{fig:lestvica}). Vsak korak je posebna zaveza v gitu; pospešitev je podana kot razmerje
+glede na prejšnji korak.
 
 \subsection{Nižja natančnost: TF32 in FP16}
-\opomba{Koraka 02–03 in 06. TF32 pri GEMM; FP16 vhodi; nato FP16 od začetka do konca
-(\texttt{act\_t}, pomožni funkciji \texttt{ld}/\texttt{st}, akumulacija v FP32).}
+Konvolucija po metodi im2col je zdaj le množenje matrik, ki ga knjižnica cuBLAS lahko izvede na tenzorskih jedrih, če ji
+to dovolimo. Korak~02 vklopi način TF32, v katerem tenzorska jedra sprejmejo vhode FP32 ($1{,}38\times$). Korak~03 uteži in
+vhode GEMM pretvori v FP16, kar prepolovi promet za vhode, seštevanje pa ostane v FP32 ($1{,}04\times$). Korak~06 aktivacije
+shranjuje kot FP16 med vsemi plastmi, ne le pri vhodih GEMM, in odpravi vmesne pretvorbe ($1{,}07\times$). Vsa jedra
+berejo in pišejo prek pomožnih funkcij \texttt{ld()} in \texttt{st()}, ki pretvarjata v \texttt{float} in nazaj, zato
+seštevanje ostaja v FP32.
+\input{tabele/korak_02}
+\input{tabele/korak_03}
+\input{tabele/korak_06}
 
 \subsection{Zlaganje paketne normalizacije v uteži}
-\opomba{Korak 04. Izpeljava: $w' = w \cdot \gamma/\sqrt{\sigma^2+\epsilon}$,
-$b' = \beta - \mu\gamma/\sqrt{\sigma^2+\epsilon}$ (enačba). Odpade ena plast na konvolucijo.}
+Paketna normalizacija je pri sklepanju linearna preslikava kanala, zato jo lahko vgradimo v uteži konvolucije enkrat,
+ob gradnji omrežja:
+\begin{equation}
+  w' = w\,\frac{\gamma}{\sqrt{\sigma^2+\epsilon}}, \qquad
+  b' = \beta - \frac{\mu\,\gamma}{\sqrt{\sigma^2+\epsilon}},
+\end{equation}
+pri čemer je $\epsilon = 10^{-5}$. Odpade jedro paketne normalizacije za vsako konvolucijo; ostane le dodajanje
+pristranskosti ($1{,}02\times$, korak~04).
+\input{tabele/korak_04}
 
 \subsection{Razporeditev NHWC}
-\opomba{Korak 05 (slika~\ref{fig:tenzor}). Zakaj kanali zadnji: združeni dostopi, pogoj za tenzorska jedra in CUTLASS;
-preureditev uteži v KRSC.}
+Korak~05 spremeni razporeditev iz NCHW v NHWC (slika~\ref{fig:tenzor}) in uteži preuredi v obliko KRSC (filter, vrstica,
+stolpec, kanal). Kanali slikovnega elementa so zdaj skupaj v pomnilniku, zato snop 32 niti bere sosednje odseke in se
+dostopi združijo; razporeditev je hkrati pogoj za jedra na tenzorskih jedrih in za CUTLASS ($1{,}11\times$).
+\input{tabele/korak_05}
 
 \subsection{Zlivanje jeder}
 \begin{figure}[htbp]
@@ -53,14 +92,35 @@ preureditev uteži v KRSC.}
   prenašata prek pomnilnika (\SI{23.5}{MB}); z zlivanjem se zapiše le izhod po združevanju (\SI{1.4}{MB}).}
   \label{fig:zlivanje}
 \end{figure}
-\opomba{Koraki 07, 08, 15, 16. Pristranskost + leaky; + maxpool (najprej maksimum, nato
-pristranskost in aktivacija, ker sta monotoni); epilog CUTLASS (\texttt{LinearCombinationLeakyRelu},
-pristranskost kot tenzor C s korakom 0); upsample piše neposredno v rezino izhoda route;
-route z enim virom je le vzdevek \eng{alias}.}
+Ločeno jedro za pristranskost, aktivacijo ali združevanje prebere in znova zapiše celoten tenzor, a opravi le malo
+računanja, zato je omejeno s pomnilnikom. Slika~\ref{fig:zlivanje} prikazuje primer prve plasti: vmesni tenzor
+($416\times416\times16$ v FP16, \SI{5.5}{MB}) se brez zlivanja dvakrat zapiše in dvakrat prebere prek pomnilnika, skupni
+promet pa je \SI{23.5}{MB}. Z zlivanjem ostane vmesni rezultat v registrih in prometa je le \SI{1.4}{MB}, 17-krat manj.
+Zlivanja v pogonu so: pristranskost in leaky v eno jedro (korak~07, $1{,}07\times$); dodatno združevanje (korak~08,
+$1{,}07\times$), pri katerem najprej vzamemo maksimum in nato dodamo pristranskost in aktivacijo, kar je enakovredno, ker
+sta obe monotoni (in štirikrat manj izračunov); to zlivanje se ne uporabi pri plasti~8, ker njen izhod bere tudi
+\texttt{route}. Korak~15 pristranskost in leaky vgradi v epilog CUTLASS (razred \texttt{LinearCombinationLeakyRelu}, pristranskost
+kot tenzor~C s korakom~0, da vsak slikovni element bere isto vrstico), s čimer odpade šest zagonov ($1{,}04\times$).
+Korak~16 premakne obe konvoluciji glav (255 kanalov) na CUTLASS z izhodno poravnavo~1, naredi plast~17 za vzdevek in
+poskrbi, da jedro \texttt{upsample} piše neposredno v svoj del izhoda plasti~20 ($1{,}08\times$).
+\input{tabele/korak_07}
+\input{tabele/korak_08}
+\input{tabele/korak_15}
+\input{tabele/korak_16}
 
 \subsection{Implicitni GEMM s CUTLASS in samodejno uglaševanje}
-\opomba{Koraka 09–10. Definicija tipa konvolucije, kandidati ploščic, merjenje ob prvem
-prehodu in izbira najhitrejšega; poravnava kanalov na 8 (in 1 za glavi z 255 kanali).}
+\label{sec:cutlass-korak}
+Korak~09 zamenja im2col in cuBLAS z implicitnim GEMM iz knjižnice CUTLASS (razdelek~\ref{sec:cutlass}): vhodne ploščice se
+sestavljajo med nalaganjem, matrika im2col pa ne obstaja. Uporabljamo vhode FP16, seštevanje v FP32, razred operacij
+\texttt{OpClassTensorOp}, arhitekturo \texttt{Sm80} in ukaz $16\times8\times16$. To je največji posamezni skok med
+računskimi optimizacijami ($1{,}71\times$). Ker nobena ploščica ni najboljša za vse oblike, korak~10 doda samodejno
+uglaševanje: ob prvem klicu za vsako plast zgradimo vse izvedljive konfiguracije ploščic (7, za glavi s 255 kanali še 3 z
+izhodno poravnavo~1), vsako pomerimo (3 ogrevalni zagoni, 10 ponovitev, 2 krogu, najkrajši čas) in obdržimo najhitrejšo.
+Prva plast ima le 3 vhodne kanale, CUTLASS pa zahteva večkratnik števila~8, zato jih dopolnimo z ničlami na 8 ($1{,}25\times$ za
+oba dela skupaj). Stranski učinek je, da se izbrana konfiguracija med zagoni procesa razlikuje, kar se v koraku~10--13 vidi kot
+večji raztros med ponovitvami (koeficient variacije do 5\,\% pri koraku~12, sicer pod 1\,\%).
+\input{tabele/korak_09}
+\input{tabele/korak_10}
 
 \subsection{Neposredno jedro za prvo plast}
 \begin{figure}[htbp]
@@ -70,13 +130,22 @@ prehodu in izbira najhitrejšega; poravnava kanalov na 8 (in 1 za glavi z 255 ka
   vzame maksimum, doda pristranskost, uporabi leaky ReLU in zapiše 32 zaporednih bajtov.}
   \label{fig:jedro0}
 \end{figure}
-\opomba{Koraka 11–12. Zakaj je prva plast posebna (3 kanali, $416\times416$, CUTLASS
-potrebuje polnjenje na 8 kanalov). Ena nit na izhodni piksel po združevanju, 4 konvolucijske
-pozicije v registrih, 16 filtrov, uteži v konstantnem pomnilniku (ukaz FFMA z operandom
-\texttt{c[0x3][...]}). Izsek kode (\texttt{lstlisting}). Pomembno opažanje: jedro samo
-(korak 11) ne prinese nič; šele zlitje z združevanjem (korak 12) prihrani pomnilniški promet.}
+Prva plast je posebna: ima le 3 vhodne kanale ($2{,}7\,\%$ vseh operacij), a se v profilu porabi 17\,\% časa jeder
+(\SI{0.57}{\milli\second} od \SI{3.34}{\milli\second}), ker ima nizko aritmetično intenzivnost. Korak~11 jo nadomesti z ročno
+napisanim jedrom za $3\times3\times3\rightarrow16$, ki pa \emph{ne} prinese ničesar ($0{,}998\times$, $p=0{,}66$): jedro ni
+bilo ozko grlo, pomnilniški promet je bil. Šele korak~12 jedro zlije z združevanjem (slika~\ref{fig:jedro0}). Ena nit obdela en
+izhodni slikovni element \emph{po} združevanju: prebere okno $4\times4\times3$, izračuna štiri konvolucijske pozicije
+za vseh 16 filtrov (64 akumulatorjev v registrih), sproti hrani maksimum, nato doda pristranskost in leaky ter zapiše
+32 zaporednih bajtov. Uteži (432 vrednosti in 16 pristranskosti) so v konstantnem pomnilniku, zato vsak ukaz FFMA bere operand
+neposredno iz njega; izpis \texttt{cuobjdump -sass} pokaže 1\,728 ukazov FFMA ($=4\cdot16\cdot27$), vse z operandom
+\texttt{c[0x3][...]}. Čas jedra pade s približno \SI{1.36}{\milli\second} (CUTLASS s polnjenjem in ločen epilog) na
+\SI{0.57}{\milli\second}, celoten korak pa pospeši pogon za $1{,}12\times$ (\SI{205}{\slika\per\second}). Negativni rezultat
+koraka~11 je poučen: izboljšanje računanja ni pomagalo, dokler ni bil odstranjen promet s pomnilnikom.
+\input{tabele/korak_11}
+\input{tabele/korak_12}
 
 \subsection{Upravljanje pomnilnika}
+\label{sec:pomnilnik}
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{slika_pomnilnik}
@@ -85,78 +154,62 @@ pozicije v registrih, 16 filtrov, uteži v konstantnem pomnilniku (ukaz FFMA z o
   enega jedra takoj po sinhronizaciji.}
   \label{fig:pomnilnik}
 \end{figure}
-\label{sec:pomnilnik}
-\opomba{\textbf{Kako pisati ta razdelek.} Osem odstavkov, vsak 2--4 stavki. Pod vsako vprašanje napišite odgovor
-(najprej grobo, tudi v točkah), nato ga preoblikujte v stavke. Številke so v \texttt{gradivo/03\_pogon\_dejstva.md}, \S5.
-Opisujte, kaj ste izmerili; ne ugibajte, kako deluje gonilnik.}
+% --- odstavek 1 (izviren avtorjev, popravljen) ---
+Zlito jedro prve plasti je skupaj z direktno konvolucijo prineslo približno 10\,\% pohitritve (korak~12,
+\SI{205}{\slika\per\second}, približno \SI{4.9}{\milli\second} na sliko). Na tej točki smo bili prepričani, da smo
+pridobili večino učinkovitosti, zato smo se osredotočili na dejansko delovanje pomnilnika namesto na izboljševanje
+samega algoritma.
 
-\opomba{\textbf{1. Kje smo.} Kaj je dal korak 12 (\SI{205}{\slika\per\second}, približno \SI{4.9}{\milli\second} na sličico) in kaj
-ste pričakovali od naslednjega koraka?}
+% --- odstavek 2 (izviren avtorjev, popravljen) ---
+Simptom je bil, da se čas slike in čas jeder nista ujemala. Meritev časa slike z urnim časom je pokazala
+\SI{5.7}{\milli\second}, Nsight Compute, ki meri samo čas znotraj jeder, pa je seštevek jeder ocenil le na
+\SI{3.3}{\milli\second}. Profilirnik torej ni mogel pokazati razlike: ta je nastajala \emph{med} jedri, ne v njih.
 
-% <-- tukaj odstavek 1
+Čas slike smo zato razčlenili na čas zagonov na CPE in čas na GPE (slika~\ref{fig:pomnilnik}a). Pri neprekinjenem zaganjanju
+brez sinhronizacije je bila slika ves čas dolga \SI{2.7}{\milli\second}, torej je težava nastopila šele po
+sinhronizaciji. Mikromeritev na preprostem jedru (slika~\ref{fig:pomnilnik}b) to potrdi: zagon jedra takoj po sinhronizaciji
+traja \SI{3.9}{\micro\second} pri napravnem pomnilniku in \SI{15.5}{\micro\second} pri upravljanem (čakanje z vrtenjem)
+oziroma \SI{6.5}{\micro\second} proti \SI{30.3}{\micro\second} pri blokirajoči sinhronizaciji. Zagoni brez vmesne
+sinhronizacije so pri obeh enako hitri (okoli \SI{4.4}{\micro\second}).
 
-Direktna konvolucija prvega sloja je skupaj z fuzijo MAXPOOL sloja prinesla priblizno 10% pohitritev.
-Na tej tocki smo bili prepricani da smo pridobili vecino ucinkovitosti, zato smo se osredotocili na dejansko delovanje spomina namesto izboljsevanja 
-dejanskega algoritma.   
+Do tedaj so bili vsi tenzorji alocirani z \texttt{cudaMallocManaged}. Na Jetsonu CPE in GPE delita isti DRAM, zato upravljani
+pomnilnik deluje kot naravna izbira, saj ni treba kopirati. Naprava pa poroča \texttt{concurrentManagedAccess = 0}: CPE in
+GPE ne smeta hkrati dostopati do upravljanega pomnilnika. Naše meritve kažejo, da se strošek pojavi pri vsakem zagonu
+jedra po sinhronizaciji; kaj natančno počne gonilnik, ne trdimo, ker ni del meritev.
 
-\opomba{\textbf{2. Simptom.} Kaj se ni ujemalo? Čas sličice je bil \SI{5.7}{\milli\second}, jedra pa so se po profilu seštela v
-približno \SI{3.3}{\milli\second}. Zakaj profilirnik tega ne pokaže (meri samo čas \emph{znotraj} jeder)?}
+Rešitev je bila zamenjati pomnilnik. Aktivacije, uteži in delovni prostor so zdaj v napravnem pomnilniku
+(\texttt{device\_resource}, \texttt{cudaMalloc}), vhodna slika v pripetem pomnilniku (\texttt{pinned\_resource},
+\texttt{cudaMallocHost}), funkcija \texttt{stage()} pa jo na začetku vsake slike prenese v napravo. Napravne kopije uteži
+hrani predpomnilnik (\texttt{device\_copy()}). Prenos vhoda je s tem \emph{znotraj} merjene slike, kot pri vseh drugih okoljih.
 
-% <-- tukaj odstavek 2
-Z uporabo Nsight Compute smo ugotovili da celotno sliko porabili 5.7ms, vendar je od tega "compute" stel samo 3.3ms.  
+Učinek je največji med vsemi koraki: s \SI{204.7}{\slika\per\second} na \SI{343.5}{\slika\per\second}
+($1{,}68\times$, 95\,\% IZ [1,62; 1,74]), čas slike s \SI{4.89}{\milli\second} na \SI{2.90}{\milli\second} in energija na
+sliko z \SI{40.1}{mJ} na \SI{29.0}{mJ}. Pozor na dve vrsti številk: slika~\ref{fig:pomnilnik} je iz ločenega merilnega programa
+(\SI{5.72}{\milli\second} proti \SI{2.92}{\milli\second}, brez prenosa izhoda), lestvica pa iz običajnega tekača s prenosoma.
 
-
-\opomba{\textbf{3. Meritev.} Kako ste razčlenili čas sličice? (Slika~\ref{fig:pomnilnik}a: čas sličice, čas zagona na CPE, čas
-na GPE.) Ključna opazka: pri neprekinjenem zaganjanju brez sinhronizacije je sličica ves čas dolga \SI{2.7}{\milli\second}, torej
-se težava pojavi šele po sinhronizaciji.}
-
-% <-- tukaj odstavek 3
-
-\opomba{\textbf{4. Mikromeritev.} Kaj ste izmerili na preprostem jedru (slika~\ref{fig:pomnilnik}b)? Zagon takoj po sinhronizaciji:
-\SI{3.9}{\micro\second} proti \SI{15.5}{\micro\second} (vrtenje) in \SI{6.5}{\micro\second} proti \SI{30.3}{\micro\second} (blokirajoča
-sinhronizacija); zagoni brez sinhronizacije so enako hitri pri obeh.}
-
-% <-- tukaj odstavek 4
-
-\opomba{\textbf{5. Vzrok.} Kaj je upravljani pomnilnik in zakaj je na Jetsonu zavajajoče primeren (CPE in GPE si delita isti DRAM)?
-Kaj pomeni \texttt{concurrentManagedAccess = 0}? Pazite: navedite meritve in lastnost naprave, notranjosti gonilnika ne
-razlagajte kot dejstvo.}
-
-% <-- tukaj odstavek 5
-
-\opomba{\textbf{6. Rešitev.} Kaj ste spremenili? Napravni pomnilnik za aktivacije, uteži in delovni prostor
-(\texttt{device\_resource}), pripet pomnilnik za vhod (\texttt{pinned\_resource}), prenos vhoda na začetku vsake sličice
-(\texttt{stage()}), predpomnilnik napravnih kopij uteži (\texttt{device\_copy()}). Eno ali dve imeni iz kode zadoščata.}
-
-% <-- tukaj odstavek 6
-
-\opomba{\textbf{7. Rezultat.} \SI{205}{\slika\per\second} $\rightarrow$ \SI{343.5}{\slika\per\second} ($1{,}68\times$, 95\,\% IZ
-[1,62; 1,74]); čas sličice \SI{5.7}{\milli\second} $\rightarrow$ \SI{2.9}{\milli\second}; energija na sličico
-\SI{40.1}{mJ} $\rightarrow$ \SI{29.0}{mJ}. Opomba: prenos vhoda je zdaj \emph{znotraj} merjene sličice.
-\textbf{Pozor na dve vrsti številk:} slika~\ref{fig:pomnilnik} je iz ločenega merilnega programa (\SI{5.72}{\milli\second}
-$\rightarrow$ \SI{2.92}{\milli\second}, sinhronizacija z \texttt{cudaDeviceScheduleAuto}), lestvica pa daje
-\SI{4.89}{\milli\second} $\rightarrow$ \SI{2.90}{\milli\second} (korak 12 $\rightarrow$ 13, tekač s prenosoma). V besedilu
-navedite, iz katere meritve je katera številka.}
-
-% <-- tukaj odstavek 7
-
-\opomba{\textbf{8. Nauk.} Zakaj so grafi CUDA prej zdeli neuporabni (strošek je ob vsakem zagonu po sinhronizaciji, ne v številu
-zagonov)? Kaj naj bralec odnese: če se čas sličice ne ujema s seštevkom jeder, iščite \emph{med} jedri; platforma s
-skupnim pomnilnikom ima svoje pasti.}
-
-% <-- tukaj odstavek 8
+Nauk je v tem, da graf CUDA pred tem korakom ni pomagal, ker je strošek nastajal ob vsakem zagonu po sinhronizaciji, ne v
+številu zagonov. Če se čas slike ne ujema s seštevkom jeder, je treba iskati \emph{med} jedri, ne v njih. Platforma s skupnim
+pomnilnikom ima svoje pasti. V isti zavezi smo prestavili tudi uteži prve plasti v konstantni pomnilnik (to je samo zase
+vredno okoli \SI{0.25}{\milli\second}, 192~$\rightarrow$~201 sl/s).
+\input{tabele/korak_13}
 
 \subsection{Grafi CUDA}
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{slika_graf}
-  \caption{Grafi CUDA. Prva sličica teče navadno, druga se zajame v graf, vse naslednje pa sprožimo z enim klicem.
+  \caption{Grafi CUDA. Prva slika teče navadno, druga se zajame v graf, vse naslednje pa sprožimo z enim klicem.
   Čas zagona na CPE pade z \SI{0.36}{\milli\second} na \SI{0.03}{\milli\second}.}
   \label{fig:graf}
 \end{figure}
-\opomba{Korak 14. Lasten tok, prvi prehod običajno (uglaševanje, nalaganje uteži), drugi se
-zajame, nato samo ponovno predvajanje. Težava: kopija med upravljanima medpomnilnikoma v grafu
-na Jetson ni dovoljena $\rightarrow$ sigmoida YOLO bere iz vhoda in piše v izhod.}
+Ko je strošek zagonov po sinhronizaciji odpravljen, ostane strošek zagona več deset jeder iz CPE (\SI{0.36}{\milli\second}
+na sliko). Korak~14 zaporedje zagonov zajame v graf CUDA (slika~\ref{fig:graf}). Funkcija \texttt{GPUBackend::run} prvi
+prehod izvede običajno (uglaševanje, nalaganje uteži), drugega zajame med \texttt{cudaStreamBeginCapture}, vsako naslednjo sliko pa
+sproži en klic \texttt{cudaGraphLaunch}. Zajem je mogoč le na lastnem toku, zato smo vse zagone, CUTLASS in cuBLAS prestavili
+na poseben tok. Graf ima 23 vozlišč (prvotno 35). Čas zagona na CPE pade na \SI{0.03}{\milli\second}, prepustnost pa
+zrase za $1{,}08\times$. Na napravi Jetson je bila posebna past: kopiranje med dvema upravljanima medpomnilnikoma znotraj grafa
+ne uspe ob \texttt{cudaGraphInstantiate} (\emph{invalid argument}). Rešili smo jo tako, da sigmoida YOLO bere iz vhoda in piše
+v izhod, namesto da bi najprej kopirala.
+\input{tabele/korak_14}
 
 \section{Kvantizacija INT8}
 \label{sec:int8}
@@ -167,15 +220,24 @@ na Jetson ni dovoljena $\rightarrow$ sigmoida YOLO bere iz vhoda in piše v izho
   se uporabijo šele v epilogu.}
   \label{fig:int8}
 \end{figure}
-\opomba{\textbf{Ta del je bil izdelan s pomočjo orodja umetne inteligence} — to jasno
-navedite (tudi v uvodu ali izjavi), skladno z mentorjevimi navodili. Vsebina: umerjanje na
-COCO val (skale aktivacij po tenzorju), skale uteži, konvolucije INT8 v CUTLASS
-(\texttt{int8}$\times$\texttt{int8}$\rightarrow$\texttt{int32}, nasičenje, ponovna kvantizacija
-v epilogu), prva plast v celoštevilski aritmetiki, omejitve (glavi razširjeni na 256 kanalov,
-poravnava izhoda 16, enotne skale na vhodih route).}
+\emph{Opomba: ta razdelek je bil izdelan s pomočjo orodja umetne inteligence (razdelek~\ref{sec:uporaba-ui}).}\preveri{oznako uskladite z mentorjem}
+
+Kvantizacija (razdelek~\ref{sec:kvantizacija}, slika~\ref{fig:int8}) je simetrična, z merili po tenzorju za aktivacije in uteži;
+seštevanje poteka v INT32, izhod pa se ponovno kvantizira v epilogu CUTLASS s $\alpha = s_\text{vhod}\,s_\text{ut}/s_\text{izhod}$.
+Merila aktivacij ocenimo z umerjanjem na 200 slikah COCO: poženemo različico FP32 in za vsako plast vzamemo 99,99.\ percentil
+absolutnih vrednosti, povprečen čez slike, deljen s 127. Merila so shranjena v datoteki \texttt{reference/yolov3-tiny-letterbox.int8}.
+Plasti \texttt{route} združujejo surove vrednosti INT8, zato imajo vsi izhodi, ki vstopajo v isto združevanje, skupno
+merilo (pri plasteh~8 in 18); združevanje in povečava ohranita merilo vira. Prva plast se računa v celoštevilski aritmetiki
+(akumulator \texttt{int}, uteži v konstantnem pomnilniku, vhodno merilo $1/127$). Glavi YOLO ne moreta imeti ene lestvice
+za surove vrednosti $w$, $h$ in verjetnosti, zato različica INT8 vrne surove vrednosti glav, sigmoida pa se uporabi v dekodirniku.
+
+CUTLASS za INT8 zahteva izhodno poravnavo vsaj 8 elementov, zato glavi s 255 kanali razširimo na 256 z ničelnim filtrom; velikost
+ploščice snopa v smeri N mora biti 64, zato prevedejo le tri konfiguracije. Hitrost je \SI{567.0}{\slika\per\second}
+($+35\,\%$ proti FP16); natančnost je obravnavana v razdelku~\ref{sec:natancnost}.
 
 \section{Merilno ogrodje}
-\opomba{Kratek opis orodij v \texttt{bench/}: tekač \texttt{fps\_runner}, vzorčenje
-INA3221, \texttt{sweep.py}, lestvica (\texttt{bench/ladder}: vsaka zaveza zgrajena posebej,
-skupni tekač), živi pregled moči. Podrobnosti metodologije so v
-poglavju~\ref{pog:metodologija}.}
+\label{sec:lestvica-gradnja}
+Orodja v mapi \texttt{bench/} vključujejo tekač \texttt{fps\_runner}, vzorčenje moči s senzorjem INA3221, skripto
+\texttt{sweep.py} in lestvico (\texttt{bench/ladder}): vsaka zaveza se izvozi z \texttt{git archive} in zgradi brez sprememb
+pogona, skupni tekač pa zagotavlja enako enoto dela pri vseh korakih. Podrobnosti merjenja so v
+poglavju~\ref{pog:metodologija}.

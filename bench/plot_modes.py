@@ -11,7 +11,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import plot as P  # noqa: E402
+import lang
+import plot as P
+from lang import N, T  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
 MODE_ORDER = ["7W", "15W", "MAXN"]
@@ -50,7 +52,7 @@ def fig_power_vs_fps(modes, outdir):
     for ax, (mode, agg, meta) in zip(axes[0], modes):
         idle = meta["idle"]["vdd_in"]
         ax.axhline(idle, color=P.IDLE, lw=1.2, ls="--")
-        ax.text(1, idle, " idle", va="bottom", ha="left", fontsize=8, color=P.INK2,
+        ax.text(1, idle, " " + T("idle"), va="bottom", ha="left", fontsize=8, color=P.INK2,
                 transform=ax.get_yaxis_transform())
         for e in sorted({k[0] for k in agg}):
             pts = []
@@ -71,9 +73,11 @@ def fig_power_vs_fps(modes, outdir):
         ax.set_xlim(10, max(500, ax.get_xlim()[1]))
         ax.set_xticks([15, 30, 60, 120, 250, 500])
         ax.get_xaxis().set_major_formatter(plt.FormatStrFormatter("%g"))
-        ax.set_title(f"{mode} (idle {idle:.2f} W)", fontsize=10)
-        ax.set_xlabel("frames per second (log)")
-    axes[0][0].set_ylabel("board power, W")
+        ax.set_title(f"{mode} ({T('idle')} {N(idle)} W)", fontsize=10)
+        ax.set_xlabel(T("frames per second (log)"))
+        if lang.SL:
+            ax.yaxis.set_major_formatter(lang.tick_formatter())
+    axes[0][0].set_ylabel(T("board power, W"))
     axes[0][0].set_ylim(0, top * 1.1)
     handles, labels = axes[0][-1].get_legend_handles_labels()
     for ax in axes[0][:-1]:
@@ -82,7 +86,10 @@ def fig_power_vs_fps(modes, outdir):
             if ll not in labels:
                 handles.append(hh)
                 labels.append(ll)
-    fig.suptitle("Board power against frame rate, per power mode "
+    fig.suptitle("Moč plošče glede na hitrost, po načinih napajanja "
+                 "(točke pri omejitvah 15, 30, 60 sl/s in brez omejitve; polna črta FP16, črtkana FP32)"
+                 if lang.SL else
+                 "Board power against frame rate, per power mode "
                  "(points at 15, 30, 60 fps caps and uncapped; solid FP16, dashed FP32)",
                  x=0.01, ha="left", fontsize=10.5, fontweight="bold")
     fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.01, 0.0), ncol=3, fontsize=8.5)
@@ -104,27 +111,31 @@ def fig_power_at_30(modes, outdir):
             a = agg.get((eng["engine"], 30))
             if not held(a, 30):
                 best = agg.get((eng["engine"], 0))
-                note = f" max {best['fps']:.3g} fps" if best and best["fps"] else " not run"
+                note = (f" največ {N(best['fps'], '.3g')} sl/s" if lang.SL else f" max {best['fps']:.3g} fps") if best and best["fps"] else " " + T("not run")
                 ax.text(0, yi, note, va="center", fontsize=8, color=P.INK2)
                 continue
             ax.barh(yi, idle, height=0.62, color=P.IDLE, edgecolor=P.SURFACE, linewidth=2)
             ax.barh(yi, a["vdd_in"] - idle, left=idle, height=0.62, color=P.FRAMEWORK[a["framework"]],
                     edgecolor=P.SURFACE, linewidth=2, xerr=a["vdd_in_sd"] or None,
                     error_kw={"ecolor": P.INK2, "elinewidth": 1, "capsize": 2})
-            ax.text(a["vdd_in"] + (a["vdd_in_sd"] or 0), yi, f"  {a['vdd_in']:.2f}", va="center", fontsize=8.5)
+            ax.text(a["vdd_in"] + (a["vdd_in_sd"] or 0), yi, f"  {N(a['vdd_in'])}", va="center", fontsize=8.5)
         ax.set_xlim(0, top * 1.25)
-        ax.set_title(f"{mode} (idle {idle:.2f} W)", fontsize=10)
-        ax.set_xlabel("board W at 30 fps")
+        ax.set_title(f"{mode} ({T('idle')} {N(idle)} W)", fontsize=10)
+        ax.set_xlabel(T("board W at 30 fps"))
+        if lang.SL:
+            ax.xaxis.set_major_formatter(lang.tick_formatter())
         ax.grid(axis="y", visible=False)
         ax.tick_params(axis="y", length=0)
     axes[0][0].set_yticks(y)
     axes[0][0].set_yticklabels([e["label"] for e in order])
-    fig.suptitle("Board power while holding 30 fps, per power mode (grey = that mode's idle floor)",
+    fig.suptitle("Moč plošče pri 30 sl/s, po načinih napajanja (siva = mirovna poraba v tem načinu)"
+                 if lang.SL else
+                 "Board power while holding 30 fps, per power mode (grey = that mode's idle floor)",
                  x=0.01, ha="left", fontsize=10.5, fontweight="bold")
     present = {e["framework"] for e in order}
     handles = [plt.Rectangle((0, 0), 1, 1, color=P.FRAMEWORK[f]) for f in P.FRAMEWORK if f in present]
     fig.legend(handles + [plt.Rectangle((0, 0), 1, 1, color=P.IDLE)],
-               [P.FRAMEWORK_NAME[f] for f in P.FRAMEWORK if f in present] + ["idle floor"],
+               [P.FRAMEWORK_NAME[f] for f in P.FRAMEWORK if f in present] + [T("idle floor")],
                loc="lower left", bbox_to_anchor=(0.01, -0.06), ncol=4, fontsize=9)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     P.save(fig, outdir, "power_at_30fps_by_mode")

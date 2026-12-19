@@ -1,25 +1,25 @@
+% OSNUTEK: besedilo je pripravilo orodje UI (Claude); avtor naj ga predela.
 \chapter{Sklepne ugotovitve}
 \label{pog:sklep}
 
-\opomba{Navodila 2.1: začnite z odstavkom, kaj je bilo narejeno in kaj so glavni prispevki;
-nato nekaj odstavkov o pomenu, možni uporabi in o tem, kaj bi bilo mogoče še narediti.
-Okvirno 2–3 strani.}
-
-\section{Povzetek opravljenega dela}
-\opomba{Odgovor na raziskovalno vprašanje iz uvoda s ključnimi številkami.}
+V delu smo od začetka izdelali pogon za sklepanje \lithium{} za model YOLOv3-tiny na napravi Jetson Orin Nano in ga
+optimizirali v šestnajstih korakih, ki smo jih po vrsti izmerili. Prva različica na GPE je dosegla \SI{43.1}{\slika\per\second},
+končna \SI{418.4}{\slika\per\second}, torej 9,7-krat več. Pri \SI{30}{\slika\per\second} je delež porabe, ki ga je mogoče
+pripisati pogonu, upadel s \SI{3.83}{\watt} na \SI{0.44}{\watt} (89\,\% manj). Pogon po prepustnosti za 2\,\% zaostaja za
+TensorRT z grafi CUDA, brez grafov pa ga za 6\,\% prehiteva, in porabi manj energije (6\,\% pri največji hitrosti, 16\,\% manj nad
+mirovno porabo pri \SI{30}{\slika\per\second}). Natančnost je enaka kot pri Darknet in TensorRT, različica INT8 pa je za 35\,\% hitrejša od FP16 ob
+izgubi 0,6 točke mAP@0,5. Na raziskovalno vprašanje odgovarjamo: namenski pogon prihrani izmerljivo količino energije, a
+razlika proti dobremu splošnemu ogrodju je pri stalni hitrosti majhna, ker prevladuje mirovna poraba naprave.
 
 \section{Ugotovitve}
-\opomba{
-\begin{itemize}
-  \item Specializacija se izplača: prepustnost v $2\,\%$ okolju TensorRT in $6\,\%$ nižja energija na sličico z ročno izdelanim pogonom.
-  \item Največji prihranki niso bili algoritemski, temveč razumevanje platforme
-        (upravljani pomnilnik); orodja za profiliranje jeder jih ne pokažejo.
-  \item Pri fiksni hitrosti je pogon le še majhen del porabe; ostalo je mirovna poraba
-        naprave.
-\end{itemize}}
+Specializacija se izplača: ročno napisan pogon doseže prepustnost TensorRT na 2\,\%, a z nižjo porabo energije. Največji prihranki niso
+bili algoritemski, temveč razumevanje platforme: prehod z upravljanega na napravni pomnilnik je dal $1{,}68\times$ in
+ga profilirniki jeder ne pokažejo. Pri fiksni hitrosti je pogon le še majhen del skupne porabe; ostalo je mirovna poraba naprave, ki jo
+sistemske nastavitve znižajo le za okoli \SI{0.2}{\watt}. Nekatere optimizacije (jedro prve plasti samo zase) ne pomagajo, dokler
+ni odpravljen pomnilniški promet; negativne rezultate smo poročali.
 
 \section{Nadaljnje delo}
-\opomba{INT8 s skalami po kanalu in natančnejšim umerjanjem; drugi modeli (YOLOv4-tiny,
-YOLOv7-tiny) kot preverjanje posploševanja; zlivanje čez meje plasti oziroma trajno jedro
-\eng{persistent kernel, megakernel}; samodejna generacija specializiranih jeder (tudi z
-jezikovnimi modeli) s preverjanjem pravilnosti; binarne mreže na FPGA.}
+Možnosti za nadaljevanje so: INT8 z merili po kanalu in natančnejšim umerjanjem; drugi modeli (YOLOv4-tiny, YOLOv7-tiny) za
+preverjanje posploševanja; zlivanje čez meje plasti ali trajno jedro \eng{persistent kernel}, saj pogon izvede še okoli
+25 jeder na sliko; samodejna generacija specializiranih jeder (tudi z jezikovnimi modeli) s preverjanjem pravilnosti; ter ponovitev na
+drugih napravah in v več zagonih za oceno variance med zagoni.

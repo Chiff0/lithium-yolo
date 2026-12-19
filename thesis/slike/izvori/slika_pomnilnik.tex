@@ -1,4 +1,4 @@
-% Upravljani proti napravnemu pomnilniku na Jetson Orin Nano: čas sličice in strošek zagona jedra.
+% Upravljani proti napravnemu pomnilniku na Jetson Orin Nano: čas slike in strošek zagona jedra.
 % Vse vrednosti so izmerjene (FP16 + CUTLASS, 15 W), glej poglavje Rezultati.
 \documentclass[tikz,border=3pt]{standalone}
 \usepackage[T1]{fontenc}
@@ -28,8 +28,8 @@
 \begin{document}
 \begin{tikzpicture}[x=1cm,y=1cm]
 
-% ================================================================ (a) čas sličice
-\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,1.0) {(a) Čas ene sličice, od zagona do konca sinhronizacije};
+% ================================================================ (a) čas slike
+\node[anchor=west, font=\sffamily\scriptsize\bfseries] at (0,1.0) {(a) Čas ene slike, od zagona do konca sinhronizacije};
 
 % mreža in os
 \foreach \t in {0,1,...,6}{
@@ -92,7 +92,7 @@
 
 % opomba
 \node[anchor=west, text=mut, align=left, text width=11.2cm] at (0,{\yb-4.1})
-  {Modra: ko GPE računa neprekinjeno (zagoni brez vmesne sinhronizacije), je sličica pri vseh treh različicah enako dolga.
+  {Modra: ko GPE računa neprekinjeno (zagoni brez vmesne sinhronizacije), je slika pri vseh treh različicah enako dolga.
    Razlika nastane šele po sinhronizaciji: Orin nima sočasnega dostopa do upravljanega pomnilnika (\texttt{concurrentManagedAccess = 0}).};
 
 \end{tikzpicture}

@@ -23,13 +23,13 @@
 | 14 | CUDA graphs | `a439c86` | 2.69 | 372.3 | 1.08× | 8.65× | 87% | 5.31 | 27.4 |
 | 15 | bias + leaky in the CUTLASS epilogue | `38b7ad5` | 2.58 | 387.2 | 1.04× | 8.99× | 90% | 5.31 | 26.6 |
 | 16 | YOLO convs on CUTLASS, route alias, upsample into route | `6a05cf6` | 2.39 | 418.4 | 1.08× | 9.72× | 98% | 5.31 | 25.2 |
-| | **lithium GPU FP16 CUTLASS graphs** | | 2.38 | 419.3 |  |  | 98% | 5.30 | 25.1 |
-| | **lithium GPU INT8 calibrated *** | | 1.76 | 567.0 |  |  | 132% | 5.12 | 16.2 |
-| | **TensorRT FP16 + graph** | | 2.34 | 427.9 |  |  | 100% | 5.38 | 26.8 |
+| | **lithium GPE FP16 CUTLASS + grafi** | | 2.38 | 419.3 |  |  | 98% | 5.30 | 25.1 |
+| | **lithium GPE INT8 (umerjen) *** | | 1.76 | 567.0 |  |  | 132% | 5.12 | 16.2 |
+| | **TensorRT FP16 + graf** | | 2.34 | 427.9 |  |  | 100% | 5.38 | 26.8 |
 | | **TensorRT FP16** | | 2.52 | 397.0 |  |  | 93% | 5.39 | 28.0 |
-| | **TensorRT FP32 + graph** | | 4.83 | 206.9 |  |  | 48% | 5.97 | 57.3 |
+| | **TensorRT FP32 + graf** | | 4.83 | 206.9 |  |  | 48% | 5.97 | 57.3 |
 | | **TensorRT FP32** | | 5.06 | 197.7 |  |  | 46% | 5.99 | 58.8 |
-| | **TensorRT INT8 + graph *** | | 1.80 | 555.5 |  |  | 130% | 5.20 | 18.9 |
+| | **TensorRT INT8 + graf *** | | 1.80 | 555.5 |  |  | 130% | 5.20 | 18.9 |
 | | **darknet cuDNN FP16** | | 10.16 | 98.4 |  |  | 23% | 6.59 | 103.1 |
 | | **darknet cuDNN FP32** | | 11.56 | 86.5 |  |  | 20% | 7.22 | 129.7 |
 

@@ -1,18 +1,18 @@
 % ustvarjeno z bench/stats.py, ne urejajte ročno
 \begin{table}[htbp]
 \centering\scriptsize
-\caption{Primerjava izvajalnih okolij (15\,W, ista enota dela): prepustnost, 99.\ percentil časa sličice, moč plošče pri \SI{30}{\slika\per\second}, ta moč nad mirovno porabo (4{,}87\,W) in energija na sličico pri neomejeni hitrosti. Pri TensorRT INT8 je načrt neumerjen (le hitrost).}
+\caption{Primerjava izvajalnih okolij (15\,W, ista enota dela): prepustnost, 99.\ percentil časa slike, moč plošče pri \SI{30}{\slika\per\second}, ta moč nad mirovno porabo (4{,}87\,W) in energija na sliko pri neomejeni hitrosti. Pri TensorRT INT8 je načrt neumerjen (le hitrost).}
 \label{tab:primerjava}
 \begin{tabular}{lrrrrrr}
 \toprule
 okolje & sl/s & 95\,\% IZ & p99 [ms] & W pri 30 sl/s & nad mir. [W] & mJ/sl. \\
 \midrule
-lithium FP16 CUTLASS graphs & $419{,}3 \pm 2{,}4$ & [417{,}7; 421{,}0] & 2{,}42 & $5{,}30 \pm 0{,}02$ & 0{,}43 & 25{,}1 \\
-TensorRT FP16 + graph & $427{,}9 \pm 0{,}7$ & [427{,}4; 428{,}4] & 2{,}37 & $5{,}38 \pm 0{,}02$ & 0{,}51 & 26{,}8 \\
+lithium GPE FP16 CUTLASS + grafi & $419{,}3 \pm 2{,}4$ & [417{,}7; 421{,}0] & 2{,}42 & $5{,}30 \pm 0{,}02$ & 0{,}43 & 25{,}1 \\
+TensorRT FP16 + graf & $427{,}9 \pm 0{,}7$ & [427{,}4; 428{,}4] & 2{,}37 & $5{,}38 \pm 0{,}02$ & 0{,}51 & 26{,}8 \\
 TensorRT FP16 & $397{,}0 \pm 0{,}9$ & [396{,}3; 397{,}7] & 2{,}55 & $5{,}39 \pm 0{,}02$ & 0{,}52 & 28{,}0 \\
-lithium INT8 calibrated & $567{,}0 \pm 2{,}4$ & [565{,}2; 568{,}7] & 1{,}79 & $5{,}12 \pm 0{,}02$ & 0{,}25 & 16{,}2 \\
-TensorRT INT8 + graph & $555{,}5 \pm 1{,}2$ & [554{,}6; 556{,}4] & 1{,}83 & $5{,}20 \pm 0{,}01$ & 0{,}33 & 18{,}9 \\
-TensorRT FP32 + graph & $206{,}9 \pm 0{,}1$ & [206{,}8; 207{,}0] & 4{,}87 & $5{,}97 \pm 0{,}02$ & 1{,}11 & 57{,}3 \\
+lithium GPE INT8 (umerjen) & $567{,}0 \pm 2{,}4$ & [565{,}2; 568{,}7] & 1{,}79 & $5{,}12 \pm 0{,}02$ & 0{,}25 & 16{,}2 \\
+TensorRT INT8 + graf & $555{,}5 \pm 1{,}2$ & [554{,}6; 556{,}4] & 1{,}83 & $5{,}20 \pm 0{,}01$ & 0{,}33 & 18{,}9 \\
+TensorRT FP32 + graf & $206{,}9 \pm 0{,}1$ & [206{,}8; 207{,}0] & 4{,}87 & $5{,}97 \pm 0{,}02$ & 1{,}11 & 57{,}3 \\
 darknet cuDNN FP16 & $98{,}4 \pm 0{,}3$ & [98{,}2; 98{,}6] & 10{,}27 & $6{,}59 \pm 0{,}02$ & 1{,}72 & 103{,}1 \\
 darknet cuDNN FP32 & $86{,}5 \pm 0{,}1$ & [86{,}4; 86{,}6] & 11{,}68 & $7{,}22 \pm 0{,}02$ & 2{,}35 & 129{,}7 \\
 \bottomrule

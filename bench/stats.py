@@ -27,6 +27,9 @@ import statistics
 import sys
 from collections import defaultdict
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lang
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 STEPS = os.path.join(HERE, "ladder", "steps.tsv")
 
@@ -284,7 +287,7 @@ def latex_ladder(all_stats, labels, steps, path):
             continue
         a = s["fps"]
         w30 = all_stats.get((st["engine"], 30))
-        cells = [f"{st['id']:02d}", st["label"].replace("&", r"\&"),
+        cells = [f"{st['id']:02d}", lang.translate(st["label"]).replace("&", r"\&"),
                  f"${comma(a['mean'], 1)} \\pm {comma(a['sd'], 1)}$"]
         if prev is not None:
             r, lo, hi, p = ratio(a, prev)
@@ -301,13 +304,73 @@ def latex_ladder(all_stats, labels, steps, path):
         f.write("% ustvarjeno z bench/stats.py, ne urejajte ročno\n"
                 "\\begin{table}[htbp]\n\\centering\\scriptsize\n"
                 "\\caption{Lestvica optimizacij: povprečje $\\pm$ standardni odklon prek ponovitev, "
-                "pospešek proti prejšnjemu koraku z 95\\,\\% intervalom zaupanja, 99.\\ percentil časa sličice, "
-                "moč plošče pri \\SI{30}{sl/s} in energija na sličico pri neomejeni hitrosti.}\n"
+                "pospešek proti prejšnjemu koraku z 95\\,\\% intervalom zaupanja, 99.\\ percentil časa slike, "
+                "moč plošče pri \\SI{30}{sl/s} in energija na sliko pri neomejeni hitrosti.}\n"
                 "\\label{tab:lestvica-statistika}\n"
                 "\\begin{tabular}{rp{4.6cm}rrrrr}\n\\toprule\n"
                 "\\# & korak & sl/s & $\\times$ prejšnji & p99 [ms] & W pri 30 sl/s & mJ/sl. \\\\\n\\midrule\n"
                 f"{body}\n\\bottomrule\n\\end{{tabular}}\n\\end{{table}}\n")
     print(f"  {path}")
+
+
+STEP_REFS = [("darknet_cudnn_fp16", "Darknet cuDNN FP16"), ("tensorrt_fp16", "TensorRT FP16"),
+             ("tensorrt_fp16_graph", "TensorRT FP16 + graf")]
+
+
+def latex_steps(all_stats, labels, meta, steps, outdir):
+    """One small table per ladder step: the step, the previous best (the previous step),
+    Darknet FP16, TensorRT FP16 and TensorRT FP16 with graphs, with the ratio of this step to each row."""
+    def comma(x, d):
+        return f"{x:.{d}f}".replace(".", "{,}")
+
+    idle = meta["idle"]["vdd_in"]
+
+    def above(engine):
+        s = all_stats.get((engine, 30))
+        if not s or s["fps"]["n"] == 0 or s["fps"]["mean"] < 28.5:
+            return "--"
+        return comma(s["w"]["mean"] - idle, 2)
+
+    def row(name, engine, this):
+        s = all_stats[(engine, 0)]
+        f = s["fps"]
+        if this is None:
+            cmp = "--"
+        else:
+            r, lo, hi, p = ratio(this["fps"], f)
+            cmp = f"${comma(r, 2)}$ [{comma(lo, 2)}; {comma(hi, 2)}]"
+        return " & ".join([name, f"${comma(f['mean'], 1)} \\pm {comma(f['sd'], 1)}$", cmp,
+                           comma(s["lat_p99"]["mean"], 2), above(engine), comma(s["mj"]["mean"], 1)]) + r" \\"
+
+    written = 0
+    for i, st in enumerate(steps):
+        this = all_stats.get((st["engine"], 0))
+        if not this or this["fps"]["n"] == 0 or st["id"] < 1:
+            continue
+        rows = []
+        prev = steps[i - 1] if i > 0 else None
+        if prev and (prev["engine"], 0) in all_stats:
+            rows.append(row(f"prejšnji korak ({prev['id']:02d})", prev["engine"], this))
+        rows.append(row(f"\\textbf{{ta korak ({st['id']:02d})}}", st["engine"], None))
+        for engine, name in STEP_REFS:
+            if (engine, 0) in all_stats:
+                rows.append(row(name, engine, this))
+        body = "\n".join(rows)
+        label = lang.translate(st["label"]).replace("&", r"\&")
+        path = os.path.join(outdir, f"korak_{st['id']:02d}.tex")
+        with open(path, "w") as f:
+            f.write("% ustvarjeno z bench/stats.py, ne urejajte ročno\n"
+                    "\\begin{table}[htbp]\n\\centering\\scriptsize\n"
+                    f"\\caption{{Korak {st['id']:02d} ({label}) v primerjavi s prejšnjim korakom, orodjem Darknet in orodjem TensorRT "
+                    "(15\\,W, isto delo na sliko). Stolpec $\\times$ pove, kolikokrat je ta korak hitrejši od vrstice "
+                    "(95\\,\\% interval zaupanja). Moč je podana nad mirovno porabo (" + comma(idle, 2) + "\\,W) pri "
+                    "\\SI{30}{\\slika\\per\\second}, energija pri neomejeni hitrosti.}\n"
+                    f"\\label{{tab:korak-{st['id']:02d}}}\n"
+                    "\\begin{tabular}{lrrrrr}\n\\toprule\n"
+                    "& sl/s & $\\times$ ta korak & p99 [ms] & nad mir. [W] & mJ/sl. \\\\\n\\midrule\n"
+                    f"{body}\n\\bottomrule\n\\end{{tabular}}\n\\end{{table}}\n")
+        written += 1
+    print(f"  {written} x {outdir}/korak_NN.tex")
 
 
 COMPARE = ["lithium_fp16_cutlass_graphs", "tensorrt_fp16_graph", "tensorrt_fp16", "lithium_int8",
@@ -326,7 +389,7 @@ def latex_compare(all_stats, labels, meta, path):
             continue
         f, w = a["fps"], b["w"]
         rows.append(" & ".join([
-            labels[engine].replace("lithium GPU ", "lithium ").replace("&", r"\&"),
+            lang.translate(labels[engine]).replace("&", r"\&"),
             f"${comma(f['mean'], 1)} \\pm {comma(f['sd'], 1)}$",
             f"[{comma(f['lo'], 1)}; {comma(f['hi'], 1)}]",
             comma(a["lat_p99"]["mean"], 2),
@@ -338,9 +401,9 @@ def latex_compare(all_stats, labels, meta, path):
     with open(path, "w") as f:
         f.write("% ustvarjeno z bench/stats.py, ne urejajte ročno\n"
                 "\\begin{table}[htbp]\n\\centering\\scriptsize\n"
-                "\\caption{Primerjava izvajalnih okolij (15\\,W, ista enota dela): prepustnost, 99.\\ percentil časa sličice, "
+                "\\caption{Primerjava izvajalnih okolij (15\\,W, ista enota dela): prepustnost, 99.\\ percentil časa slike, "
                 "moč plošče pri \\SI{30}{\\slika\\per\\second}, ta moč nad mirovno porabo (" + comma(idle, 2) + "\\,W) in energija "
-                "na sličico pri neomejeni hitrosti. Pri TensorRT INT8 je načrt neumerjen (le hitrost).}\n"
+                "na sliko pri neomejeni hitrosti. Pri TensorRT INT8 je načrt neumerjen (le hitrost).}\n"
                 "\\label{tab:primerjava}\n"
                 "\\begin{tabular}{lrrrrrr}\n\\toprule\n"
                 "okolje & sl/s & 95\\,\\% IZ & p99 [ms] & W pri 30 sl/s & nad mir. [W] & mJ/sl. \\\\\n\\midrule\n"
@@ -366,6 +429,7 @@ def main():
         os.makedirs(out, exist_ok=True)
         latex_ladder(all_stats, labels, steps, os.path.join(out, "lestvica_statistika.tex"))
         latex_compare(all_stats, labels, meta, os.path.join(out, "primerjava.tex"))
+        latex_steps(all_stats, labels, meta, steps, out)
     return 0
 
 

@@ -1,0 +1,17 @@
+% ustvarjeno z bench/stats.py, ne urejajte ročno
+\begin{table}[htbp]
+\centering\scriptsize
+\caption{Korak 12 (sloj 0: konvolucija + maxpool zlito) v primerjavi s prejšnjim korakom, orodjem Darknet in orodjem TensorRT (15\,W, isto delo na sliko). Stolpec $\times$ pove, kolikokrat je ta korak hitrejši od vrstice (95\,\% interval zaupanja). Moč je podana nad mirovno porabo (4{,}87\,W) pri \SI{30}{\slika\per\second}, energija pri neomejeni hitrosti.}
+\label{tab:korak-12}
+\begin{tabular}{lrrrrr}
+\toprule
+& sl/s & $\times$ ta korak & p99 [ms] & nad mir. [W] & mJ/sl. \\
+\midrule
+prejšnji korak (11) & $182{,}1 \pm 2{,}6$ & $1{,}12$ [1{,}08; 1{,}17] & 5{,}76 & 0{,}64 & 47{,}7 \\
+\textbf{ta korak (12)} & $204{,}7 \pm 10{,}4$ & -- & 5{,}16 & 0{,}50 & 40{,}1 \\
+Darknet cuDNN FP16 & $98{,}4 \pm 0{,}3$ & $2{,}08$ [2{,}01; 2{,}16] & 10{,}27 & 1{,}72 & 103{,}1 \\
+TensorRT FP16 & $397{,}0 \pm 0{,}9$ & $0{,}52$ [0{,}50; 0{,}53] & 2{,}55 & 0{,}52 & 28{,}0 \\
+TensorRT FP16 + graf & $427{,}9 \pm 0{,}7$ & $0{,}48$ [0{,}46; 0{,}50] & 2{,}37 & 0{,}51 & 26{,}8 \\
+\bottomrule
+\end{tabular}
+\end{table}

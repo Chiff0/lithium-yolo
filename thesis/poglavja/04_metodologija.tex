@@ -1,54 +1,130 @@
+% OSNUTEK: besedilo je pripravilo orodje UI (Claude) iz gradivo/04_metodologija_dejstva.md; avtor mora preveriti podatke.
 \chapter{Metodologija meritev}
 \label{pog:metodologija}
 
-\opomba{To poglavje naredi iz ``hitre kode'' znanstveni rezultat. Okvirno 5–7 strani.}
+To poglavje pojasni, kako smo naredili meritve, ki jim lahko zaupamo. Najprej opišemo opremo in primerjana izvajalna okolja,
+nato enoto merjenega dela, merjenje moči, metrike in statistiko, lestvico optimizacij, oceno natančnosti in profiliranje.
 
 \section{Strojna in programska oprema}
-\opomba{Tabela: Jetson Orin Nano Super (8 GB), L4T R36.4 / JetPack 6, CUDA 12.6, cuDNN 9.3,
-TensorRT 10.3, CUTLASS 4.x, GCC 12, prevajalne zastavice. Hlajenje (ventilator), sobna
-temperatura.}
+Vse meritve smo izvedli na eni napravi NVIDIA Jetson Orin Nano (Super) z 8\,GB pomnilnika (tabela~\ref{tab:oprema}).
+Napravo hladi privzeti ventilator; hitrost ventilatorja in temperatura GPE se beležita pri vsaki meritvi, temperature okolice
+pa nismo beležili.
+\begin{table}[htbp]
+  \centering\small
+  \caption{Strojna in programska oprema.}
+  \label{tab:oprema}
+  \begin{tabular}{ll}
+    \toprule
+    postavka & vrednost \\
+    \midrule
+    naprava & Jetson Orin Nano (Super), \SI{7.6}{GB} LPDDR5 (skupen za CPE in GPE) \\
+    CPE & 6 $\times$ Cortex-A78AE, regulator \texttt{schedutil} \\
+    GPE & Ampere, 8 SM, zmogljivost 8.7; v načinu 15\,W omejena na \SI{612}{\mega\hertz} \\
+    operacijski sistem & L4T R36.4.2 (JetPack 6), Ubuntu 22.04 \\
+    CUDA, cuDNN, TensorRT & 12.6, 9.3.0.75, 10.3.0.30 \\
+    CUTLASS & zaveza \texttt{0b55a2f} (različica 4.x) \\
+    Darknet & Hank.ai, zaveza \texttt{f684e1d7} \\
+    prevajalnik & g++ 12.3.0, C++23, \texttt{-O3}, CMake Release \\
+    načini napajanja & 7\,W, 15\,W (privzet), MAXN (\texttt{nvpmodel}) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \section{Primerjana izvajalna okolja}
-\opomba{
+Primerjamo naslednja okolja.
 \begin{itemize}
-  \item \lithium: različice in zastavice CMake; korak 16 lestvice $=$ končna različica.
-  \item Darknet (Hank.ai): FP32 (cuDNN, polovična natančnost izklopljena) in FP16
-        (\texttt{CUDNN\_HALF}).
-  \item TensorRT 10.3: načrti FP32, FP16, INT8 iz ONNX, izvoženega z orodjem Darknet iz
-        \emph{istih} datotek cfg in uteži; dodatno raven optimizacije 5 in grafi CUDA.
-\end{itemize}}
+  \item \lithium{}: različice, določene s stikali CMake; korak~16 lestvice je končna različica FP16 s CUTLASS in grafi CUDA,
+        različica INT8 pa isti pogon s stikalom \texttt{LITHIUM\_INT8}.
+  \item Darknet (Hank.ai): FP32 (cuDNN, polovična natančnost in tenzorska jedra izklopljena) in FP16 (\texttt{CUDNN\_HALF}).
+  \item TensorRT 10.3: načrti FP32, FP16 in INT8, zgrajeni z \texttt{trtexec} iz ONNX, ki ga je izvozil Darknet iz \emph{istih}
+        datotek cfg in uteži. Pri INT8 je načrt neumerjen, zato velja le za primerjavo hitrosti. Vsak načrt poganjamo tudi z
+        grafi CUDA (kot pri \texttt{trtexec --useCudaGraph}), ker \lithium{} v končni različici grafe uporablja.
+\end{itemize}
+ONNX se konča pri konvolucijah glav s 255 kanali brez aktivacije YOLO, zato tekač TensorRT sigmoido uporabi na GPE na istih
+kanalih kot ostala okolja (vsi razen $w$ in $h$).
 
 \section{Enota merjenega dela}
 \label{sec:enota}
-\opomba{Ena sličica pri vseh okoljih: prenos vhoda iz pripetega gostiteljskega pomnilnika,
-sklepanje vključno z aktivacijo YOLO, prenos obeh izhodov glav v gostiteljski pomnilnik.
-Predprocesiranje in dekodiranje sta izključena. Vsa okolja dobijo bitno enak vhod (izhod
-predprocesiranja \lithium). Pojasnite, zakaj je to pomembno (TensorRT brez grafov in brez
-prenosov je prej izgledal hitrejši/počasnejši).}
+Najpomembnejša odločitev merjenja je ista enota dela za vsa okolja. Ena slika pomeni: prenos vhoda iz pripetega
+gostiteljskega pomnilnika, sklepanje \emph{vključno} z aktivacijo YOLO, prenos obeh izhodov glav v pripeti gostiteljski
+pomnilnik in sinhronizacijo. Predprocesiranje (branje, letterbox) in dekodiranje okvirjev z NMS sta za vsa okolja
+izključena. Vsa okolja dobijo bitno enak vhodni tenzor (izhod predprocesiranja pogona \lithium{} za isto sliko).
+
+Zakaj je to pomembno: prvi tekač za TensorRT je izvajal samo mrežo na medpomnilniku, napolnjenem enkrat, brez prenosa, brez aktivacije in
+brez izhoda. Ko smo obseg izenačili, se je število TensorRT spremenilo za 7\,\%, \lithium{} pa za 2\,\%, ter iz »neodločeno«
+nastal »\lithium{} je za 6\,\% hitrejši«; ko je tudi TensorRT dobil grafe CUDA, se je rezultat obrnil (TensorRT za 2\,\%
+hitrejši). Rezultati so torej odvisni od definicije enote dela, zato jo moramo navesti.
 
 \section{Merjenje moči}
-\opomba{INA3221 prek hwmon, \SI{50}{\hertz}; za vsak primer: zagon tekača, ogrevanje, \SI{5}{\second}
-umiritve, \SI{15}{\second} okno, \SI{3}{\second} ohlajanja; povprečja tirnic, frekvence GPE, obremenitve; \num{10} ponovitev
-(ponovitve so zunanja zanka, zato se počasno spreminjanje razmer razporedi čez vsa izvajalna okolja); povprečje, vzorčni standardni odklon in 95\,\%
-interval zaupanja (Studentov $t$). Mirovna poraba izmerjena na začetku vsakega teka (\SI{15}{\second}). Omejitev hitrosti
-\eng{fps cap}: tekač spi do naslednjega termina. Podrobnosti: \texttt{gradivo/04\_metodologija\_dejstva.md}.}
+Moč merimo s senzorjem INA3221 na nosilni plošči prek Linuxovega vmesnika hwmon: napetost in tok sta prebrana na treh
+tirnicah, moč pa je njun produkt. Za vse glavne številke uporabljamo vhodno tirnico \texttt{VDD\_IN}, torej porabo celotne plošče,
+vključno z ventilatorjem. Vzorčimo s \SI{50}{\hertz} v ločeni niti, skupaj s frekvenco in obremenitvijo GPE.
 
-\section{Metrike}
-\opomba{Enačbe: prepustnost (sl/s), čas sličice, moč plošče $P_\text{IN}$, energija na sličico
-$E = P/f$, mejna energija $E_m = (P - P_\text{idle})/f$. Moč pri fiksnih \num{15}, \num{30},
-\SI{60}{\slika\per\second}.}
+Vsak merjeni primer teče takole: zaženemo tekač, počakamo na njegovo prvo poročilo (ogrevanje 20 slik, vključno z uglaševanjem
+in zajemom grafa), \SI{5}{\second} umiritve, \SI{15}{\second} merilnega okna, nato \SI{3}{\second} ohlajanja. Statistika uporablja le
+vzorce v oknu. Mirovno porabo izmerimo na začetku vsakega teka kot povprečje \texttt{VDD\_IN} v \SI{15}{\second}, ko nič ne teče
+(\SI{4.868}{\watt} v končnem teku lestvice). Omejitev hitrosti \eng{fps cap} izvedemo tako, da tekač spi do naslednjega
+termina; omejitev štejemo za doseženo, če tekač doseže vsaj 95\,\% cilja. Ponovitve so zunanja zanka (za vsako ponovitev vsa
+okolja in omejitve), zato se počasno spreminjanje razmer (temperatura, ozadje) porazdeli po vseh okoljih, ne le po enem.
+
+\section{Metrike in statistika}
+Prepustnost $f$ je število slik na sekundo v oknu (povprečje enosekundnih poročil). Čas slike je od začetka \texttt{forward()} do
+konca sinhronizacije; zabeležen je za vsako sliko v oknu, zato podajamo percentile (p50, p95, p99, p99.9, največ). Moč $P$ je
+povprečje \texttt{VDD\_IN} v oknu. Energija na sliko je
+\begin{equation}
+  E = \frac{P}{f}, \qquad E_\text{m} = \frac{P - P_\text{idle}}{f},
+\end{equation}
+pri čemer je $E_\text{m}$ mejna energija (nad mirovno porabo). Poleg tega podajamo moč pri fiksnih hitrostih 15, 30 in
+\SI{60}{\slika\per\second}.
+
+Na vsako okolje in omejitev smo izvedli $n=10$ ponovitev (CPE: 3, vsaka z \SI{90}{\second} oknom). Podajamo povprečje, vzorčni standardni
+odklon, koeficient variacije in 95\,\% interval zaupanja povprečja po Studentovi porazdelitvi ($n-1$ prostostnih stopenj). Razmerja med
+koraki ali okolji podajamo kot razmerje povprečij z 95\,\% intervalom zaupanja (delta metoda za logaritem razmerja, prostostne
+stopnje po Welch--Satterthwaite) in p-vrednostjo Welchevega t-testa; »značilno« pomeni $p<0{,}001$, razen kjer je podano drugače.
+Percentile časov izračunamo po ponovitvah in jih povprečimo; največ je najslabša slika katerekoli ponovitve.
+
+Obnovljivost smo preverili z ponovitvijo meritve v drugi seji: meritev načina 15\,W (5 ponovitev, naslednje jutro) se pri
+prepustnosti ujema z lestvico (10 ponovitev, preko noči) na 0,1--0,7\,\%. Moč pri \SI{30}{\slika\per\second} je pri vseh okoljih za okoli
+\SI{0.03}{\watt} višja, prav toliko pa tudi mirovna poraba (\SI{4.904}{\watt} proti \SI{4.868}{\watt}); gre torej za pomik
+mirovne porabe, ne okolij. Količine \emph{nad} mirovno porabo so zato bolj robustne in jih podajamo skupaj s skupno močjo. Omejitve: obe seji sta v istem
+zagonu naprave (ni variance med zagoni, temperatura okolice ni zabeležena), ni popravka za več primerjav (16 korakov) in
+intervali zaupanja predpostavljajo približno normalno porazdeljena povprečja ponovitev.
 
 \section{Lestvica optimizacij}
-\opomba{Vsak korak je zaveza v gitu, izvožena z \texttt{git archive} in zgrajena brez
-sprememb kode pogona; skupni tekač s tremi različicami vmesnika (API) zagotavlja enako
-enoto dela. Tabela korakov (zaveza, zastavice).}
+\label{sec:lestvica-metoda}
+Vsak korak optimizacije je posebna zaveza v gitu (\texttt{bench/ladder/steps.tsv}: zaveza, različica vmesnika, stikala,
+oznaka). Skripta \texttt{build.sh} zavezo izvozi z \texttt{git archive}, doda en \emph{skupni} tekač kot dodaten cilj CMake in
+jo zgradi na napravi, tako da so izvorne datoteke pogona natanko kot v zavezi, skupen pa je le tekač. Tekač ima tri
+različice vmesnika (\texttt{LADDER\_API} 1--3), ker se je spreminjal vmesnik pogona (podpis predprocesiranja, pomnilniški viri).
+V prvih dveh različicah je vhod v upravljanem pomnilniku, zato ga tekač vsako sliko skopira iz pripetega, da je prenos znotraj merjene slike.
+Korak~00 (CPE) merimo ločeno. Ponovitev: \texttt{bench/ladder/build.sh \&\& run.sh \&\& finish.sh}.
 
 \section{Ocena natančnosti}
-\opomba{COCO val2017 \cite{lin2014coco}: \num{4800} slik za oceno, prvih \num{200} (po oznaki) za umerjanje INT8; mAP@0,5 in
-mAP@0,5:0,95 (pycocotools), prag \num{0.005}, NMS pri IoU \num{0.45}, največ \num{100} okvirjev na sliko. Isti dekodirnik
-za \lithium{} in TensorRT, Darknet po svoji poti (navzkrižno preverjanje).}
+Natančnost ocenimo na podatkovni zbirki COCO val2017 \cite{lin2014coco}: prvih 200 slik (po oznaki) uporabimo za umerjanje INT8,
+preostalih 4\,800 za oceno. Zaznave dekodiramo po Darknetovi konvenciji (razdelek~\ref{sec:yolo}) s pragom ocene
+$0{,}005$, NMS pri IoU $0{,}45$ za vsak razred, največ 100 okvirjev na sliko; letterbox razveljavimo z isto celoštevilsko aritmetiko
+kot v \texttt{src/letterbox.cpp}. Mera je mAP@0,5 in mAP@0,5:0,95 (\texttt{pycocotools}, \texttt{COCOeval}). Isti dekodirnik v
+Pythonu ocenjuje \lithium{} in TensorRT; Darknet ocenimo iz njegovih lastnih zaznav (navzkrižno preverjanje).
+
+Samo oceno smo preverili: pri istem vhodnem tenzorju se Darknet, TensorRT in \lithium{} ujemajo na 0,04 točke AP50, sintetična
+zaznava se dekodira na piksel natančno, zamenjava obeh mask sider pa AP50 zmanjša na 0,01\,\%. Znana težava: absolutni
+AP50 znaša 19,4\,\%, ne približno 33\,\%, kolikor je objavljeno za YOLOv3-tiny; isto vrednost da Darknet sam z istimi
+datotekami. V cevovodu ničesar ne pojasni razlike, zato je to odprto vprašanje in vsi sklepi so relativne primerjave.
 
 \section{Profiliranje}
-\opomba{Nsight Compute (čas po jedrih), \texttt{cuobjdump -sass} (preverjanje ukazov),
-mikromeritve zagona jeder, dogodki CUDA. Omejitev: ncu meri samo čas znotraj jeder in
-spreminja takte.}
+Čase po jedrih merimo z Nsight Compute (\texttt{gpu\_\_time\_duration}), pri čemer izvedemo dva prehoda in obdržimo drugega
+(prvi izvede uglaševanje CUTLASS), z \texttt{--clock-control none}, da veljajo takti regulatorja. Mikromeritve zagona jeder in
+razčlenitev časa slike smo napisali posebej, ukaze v jedru preverimo z \texttt{cuobjdump -sass}. Omejitev: ncu meri samo čas
+znotraj jeder in jedra ponavlja, zato ne more pokazati stroškov zagona ali sinhronizacije; prav zato ni zaznal težave z
+upravljanim pomnilnikom (razdelek~\ref{sec:pomnilnik}).
+
+\section{Omejitve veljavnosti}
+\begin{enumerate}
+  \item En model, ena naprava in ena vhodna slika pri meritvah hitrosti in moči (poraba je od podatkov odvisna le malo); natančnost je ocenjena na 4\,800 slikah.
+  \item Moč je merjena na ravni plošče, vključno z ventilatorjem in vmesniki, ki jih ni mogoče ločiti.
+  \item Seji sta v istem zagonu naprave, temperatura okolice ni zabeležena.
+  \item Načrti TensorRT INT8 so neumerjeni (le hitrost); INT8 pogona \lithium{} uporablja merila po tenzorju.
+  \item Različici TensorRT in Darknet sta tisti, ki ju dobavlja JetPack 6; novejša bi lahko dala drugačen rezultat.
+  \item Samodejno uglaševanje CUTLASS povzroči večji raztros pri korakih 10--12 (do 5\,\%).
+  \item Absolutna natančnost je nižja od objavljene.
+\end{enumerate}

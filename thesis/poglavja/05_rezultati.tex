@@ -1,9 +1,11 @@
+% OSNUTEK: besedilo je pripravilo orodje UI (Claude). Tabeli lestvica_statistika.tex in primerjava.tex ustvari bench/stats.py.
+% Številke so iz končnih meritev (15 W, 10 ponovitev, okno 15 s); avtor mora preveriti vse trditve.
 \chapter{Rezultati in razprava}
 \label{pog:rezultati}
 
-\opomba{Najprej rezultat, nato razlaga. Vse številke so iz končnih meritev (en sam zamrznjen pogon, 15\,W, 10 ponovitev,
-okno \SI{15}{\second}); tabele \texttt{lestvica\_statistika.tex} in \texttt{primerjava.tex} ustvari \texttt{bench/stats.py},
-ne urejajte jih ročno. Okvirno 12–15 strani.}
+Vse številke v tem poglavju so iz končnih meritev: en zamrznjen pogon, način \SI{15}{\watt}, 10 ponovitev, merilno okno
+\SI{15}{\second}, mirovna poraba \SI{4.868}{\watt}. Izjemi sta razdelka o načinih napajanja in o mirovni porabi, ki imata
+lastne meritve.
 
 \section{Lestvica optimizacij}
 \label{sec:lestvica}
@@ -14,43 +16,45 @@ ne urejajte jih ročno. Okvirno 12–15 strani.}
   TensorRT in Darknet za primerjavo (Jetson Orin Nano, način 15\,W, siva barva je mirovna poraba).}
   \label{fig:lestvica}
 \end{figure}
-\opomba{Slika~\ref{fig:lestvica}, tabela~\ref{tab:lestvica-statistika}. Povzetek: od \SI{43.1}{\slika\per\second}
-(korak 01) do \SI{418.4}{\slika\per\second} (korak 16), $9{,}7\times$; moč plošče pri \SI{30}{\slika\per\second} pade z
-\SI{8.69}{\watt} na \SI{5.31}{\watt}, mirovna poraba je \SI{4.87}{\watt}, torej se delež pogona zmanjša z \SI{3.83}{\watt}
-na \SI{0.44}{\watt} ($-89\,\%$).
-\begin{itemize}
-  \item Največja koraka sta CUTLASS ($1{,}71\times$) in napravni pomnilnik ($1{,}68\times$); drugi so med 2 in 25\,\%.
-  \item Korak 11 (samo jedro prve plasti) ne prinese ničesar: $0{,}998$ [0,987; 1,009], $p=0{,}66$. Šele zlitje z združevanjem
-        (korak 12) pomaga ($1{,}12\times$). To je negativen rezultat in ga poročajte kot takega.
-  \item Koraka 10--12 imata večji raztros (CV do 5\,\%): samodejno uglaševanje CUTLASS izbere ob vsakem zagonu drugo
-        konfiguracijo.
-  \item Moč pri \SI{30}{\slika\per\second} po koraku 13 skoraj ne pade več (\SIrange{5.31}{5.33}{\watt}): pogon je že
-        pri mirovni porabi in hitrejši pogon pri stalni hitrosti ne prihrani več. Hitrost pomaga še pri neomejeni
-        hitrosti in energiji na sličico ($29{,}0 \rightarrow 25{,}2$\,mJ).
-\end{itemize}}
+Slika~\ref{fig:lestvica} in tabela~\ref{tab:lestvica-statistika} prikazujeta prepustnost in moč po vsakem koraku. Pogon
+napreduje od \SI{43.1}{\slika\per\second} (korak~01) do \SI{418.4}{\slika\per\second} (korak~16), kar je $9{,}7\times$.
+Moč plošče pri \SI{30}{\slika\per\second} pade z \SI{8.69}{\watt} na \SI{5.31}{\watt}. Ker mirovna poraba znaša \SI{4.87}{\watt},
+se delež, ki ga porabi sam pogon, zmanjša s \SI{3.83}{\watt} na \SI{0.44}{\watt}, to je za 89\,\%.
+
+Največja koraka sta implicitni GEMM s CUTLASS ($1{,}71\times$) in napravni pomnilnik ($1{,}68\times$); drugi so med 2 in
+25\,\%. Korak~11 (samo jedro prve plasti) ne prinese ničesar: razmerje je $0{,}998$ [0,987; 1,009], $p=0{,}66$. Šele zlitje z
+združevanjem (korak~12) pomaga ($1{,}12\times$). To je negativen rezultat, ki ga poročamo kot takega: jedro prve plasti ni
+bilo ozko grlo, pomnilniški promet je bil. Pri korakih 10--12 je raztros večji (koeficient variacije do 5\,\%), ker samodejno
+uglaševanje CUTLASS ob vsakem zagonu procesa izbere drugo konfiguracijo.
+
+Zanimivo je, da moč pri \SI{30}{\slika\per\second} po koraku~13 skoraj ne pade več (\SIrange{5.31}{5.33}{\watt}): pogon je že
+blizu mirovne porabe, zato hitrejši pogon pri stalni hitrosti ne prihrani več. Hitrost pomaga še pri neomejeni hitrosti in
+energiji na sliko ($29{,}0 \rightarrow 25{,}2$\,mJ).
 \input{tabele/lestvica_statistika}
 
 \section{Primerjava z drugimi izvajalnimi okolji}
 \label{sec:primerjava}
 \input{tabele/primerjava}
-\opomba{Tabela~\ref{tab:primerjava}. Ista enota dela za vsa okolja (razdelek~\ref{sec:enota}). Pošteno navedite vse:
+Tabela~\ref{tab:primerjava} primerja okolja pri isti enoti dela (razdelek~\ref{sec:enota}).
 \begin{itemize}
-  \item TensorRT FP16 z grafi CUDA ($427{,}9$) je za $2{,}0\,\%$ hitrejši od \lithium{} ($419{,}3$); intervala zaupanja se ne
-        prekrivata. Brez grafov ($397{,}0$) je \lithium{} za $5{,}6\,\%$ hitrejši.
-  \item Energija: \lithium{} porabi \SI{0.43}{\watt} nad mirovanjem pri \SI{30}{\slika\per\second} (TensorRT \SI{0.51}{\watt}),
-        $25{,}1$ proti $26{,}8$\,mJ na sličico pri največji hitrosti ($-6\,\%$): TensorRT je hitrejši, a porabi
+  \item TensorRT FP16 z grafi CUDA (\SI{427.9}{\slika\per\second}) je za $2{,}0\,\%$ hitrejši od pogona \lithium{} ($419{,}3$); intervala zaupanja
+        se ne prekrivata. Brez grafov ($397{,}0$) je \lithium{} za $5{,}6\,\%$ hitrejši.
+  \item Pri \SI{30}{\slika\per\second} \lithium{} porabi \SI{0.43}{\watt} nad mirovanjem, TensorRT \SI{0.51}{\watt}. V
+        celotni porabi plošče je razlika majhna ($176{,}6$ proti $179{,}3$\,mJ na sliko, okoli 1,5\,\%), ker mirovna poraba prevladuje.
+        Pri največji hitrosti je energija na sliko $25{,}1$ proti $26{,}8$\,mJ (6\,\% manj): TensorRT je hitrejši, a porabi
         \SI{0.9}{\watt} več (\SI{11.4}{\watt} proti \SI{10.5}{\watt}).
-  \item Darknet FP16: \SI{98.4}{\slika\per\second}, \SI{1.72}{\watt} nad mirovanjem, torej štirikrat počasnejši in
-        štirikrat požrešnejši pri stalni hitrosti.
-  \item Zakasnitev: razporeditev časa sličice je ozka (sd $\approx$ \SI{0.02}{\milli\second}, p99.9 do \SI{2.5}{\milli\second}).
-\end{itemize}}
+  \item Darknet FP16 doseže \SI{98.4}{\slika\per\second} in porabi \SI{1.72}{\watt} nad mirovanjem; je torej štirikrat
+        počasnejši in štirikrat požrešnejši pri stalni hitrosti.
+  \item Zakasnitev: porazdelitev časa slike je ozka (standardni odklon okoli \SI{0.02}{\milli\second}, p99.9 do
+        \SI{2.5}{\milli\second}).
+\end{itemize}
 
 \subsection{Primerjava izvajalnih grafov s TensorRT}
-\opomba{Tabela iz informacij o plasteh TensorRT (\texttt{trtexec --exportLayerInfo}, shranjeno v \texttt{\string~/trt}):
-25 jeder proti 23 vozliščem grafa; prva plast pri TensorRT 4 jedra (preoblikovanje vhoda, konvolucija, ločen leaky,
-združevanje, skupaj \SI{0.67}{\milli\second}) proti enemu zlitemu jedru; TensorRT nikoli ne zlije združevanja; njegova
-konvolucijska jedra od plasti 2 naprej so deloma hitrejša od CUTLASS. Sklep: podoben rezultat po različnih poteh,
-\lithium{} zmaga pri prvi plasti, TensorRT pri splošnih konvolucijah.}
+Informacije o plasteh TensorRT (\texttt{trtexec --exportLayerInfo}) pokažejo 25 jeder proti 23 vozliščem grafa pri pogonu
+\lithium{}. Pri prvi plasti ima TensorRT štiri jedra (preoblikovanje vhoda, konvolucija, ločena aktivacija leaky in
+združevanje, skupaj \SI{0.67}{\milli\second}), \lithium{} pa eno zlito jedro. TensorRT nikoli ne zlije združevanja;
+njegova konvolucijska jedra od plasti~2 naprej so deloma hitrejša od naših na CUTLASS. Do podobnega rezultata pridemo torej po
+različnih poteh: \lithium{} zmaga pri prvi plasti, TensorRT pri splošnih konvolucijah.
 
 \section{Natančnost}
 \label{sec:natancnost}
@@ -70,45 +74,102 @@ konvolucijska jedra od plasti 2 naprej so deloma hitrejša od CUTLASS. Sklep: po
     \bottomrule
   \end{tabular}
 \end{table}
-\opomba{Tabela~\ref{tab:natancnost} (\texttt{bench/results/accuracy-full-*/summary.txt}).
-\begin{itemize}
-  \item \lithium{}, Darknet in TensorRT se ujemajo na $\pm0{,}04$ točke: ocena je pravilna in pogon enakovreden.
-  \item FP16 ne stane nič natančnosti. INT8 izgubi $3\,\%$ relativno pri mAP@0,5, a $10\,\%$ pri mAP@0,5:0,95:
-        kvantizacija bolj škodi natančnemu ujemanju okvirjev kot samemu zaznavanju.
-  \item Absolutne vrednosti so nižje od objavljenih (okoli $33\,\%$ AP50 na test-dev): z istimi datotekami
-        tudi Darknet sam da $19{,}4\,\%$. Ugotovitev pošteno navedite kot odprto vprašanje (neujemanje datotek
-        cfg/uteži ali drugačen postopek), ne kot napako te naloge.
-  \item TensorRT INT8 načrt je brez umerjanja: njegove hitrosti so samo za primerjavo.
-\end{itemize}}
+Tabela~\ref{tab:natancnost} pokaže, da se \lithium{}, Darknet in TensorRT ujemajo na $\pm0{,}04$ točke: ocena je pravilna
+in pogon je po natančnosti enakovreden. FP16 ne stane nič natančnosti. INT8 izgubi $3\,\%$ relativno pri
+mAP@0,5, a $10\,\%$ pri mAP@0,5:0,95; kvantizacija torej bolj škodi natančnemu ujemanju okvirjev kot samemu zaznavanju.
+Absolutne vrednosti so nižje od objavljenih (okoli $33\,\%$ AP50): z istimi datotekami tudi Darknet sam da $19{,}4\,\%$.
+Ugotovitev navajamo kot odprto vprašanje (neujemanje datotek cfg in uteži ali drugačen postopek ocenjevanja), zato so vsi sklepi
+relativni. Načrt TensorRT INT8 je neumerjen, zato je njegova natančnost nizka in njegove hitrosti veljajo le za primerjavo.
 
 \section{Kvantizacija INT8}
-\opomba{Hitrost: \SI{567.0}{\slika\per\second} ($+35\,\%$ proti FP16), $2{,}1\,\%$ hitreje od TensorRT INT8 z grafi
-($555{,}5$). Moč: \SI{0.25}{\watt} nad mirovanjem pri \SI{30}{\slika\per\second} (TensorRT \SI{0.33}{\watt});
-$16{,}2$\,mJ na sličico ($-35\,\%$ proti FP16). Natančnost: tabela~\ref{tab:natancnost}. Opomba o izdelavi z orodjem UI
-(razdelek~\ref{sec:int8}).}
+Različica INT8 doseže \SI{567.0}{\slika\per\second}, to je $+35\,\%$ proti FP16 in $2{,}1\,\%$ hitreje kot TensorRT INT8 z grafi
+($555{,}5$). Pri \SI{30}{\slika\per\second} porabi \SI{0.25}{\watt} nad mirovanjem (TensorRT \SI{0.33}{\watt}),
+energija na sliko pri največji hitrosti je $16{,}2$\,mJ ($-35\,\%$ proti FP16). Natančnost je v tabeli~\ref{tab:natancnost}.
+Izdelava je bila deloma opravljena z orodjem UI (razdelek~\ref{sec:int8}).
 
 \section{Načini napajanja}
-\opomba{Slika moč proti hitrosti za 7W, 15W, MAXN; tabela moči pri \SI{30}{\slika\per\second} po načinih;
-mirovna poraba po načinih; največja prepustnost po načinih (\texttt{bench/results/modes-final/figures/}).}
+\label{sec:nacini}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{power_vs_fps_sl}
+  \caption{Moč plošče glede na hitrost za načina 15\,W in MAXN. Pri nizkih hitrostih se krivulje pogonov razlikujejo
+  veliko manj kot pri visokih.}
+  \label{fig:nacini-moc}
+\end{figure}
+\begin{table}[htbp]
+  \centering\small
+  \caption{Izbrana izvajalna okolja v načinih 15\,W in MAXN (5 ponovitev). $P_\text{idle}$: mirovna poraba plošče.}
+  \label{tab:nacini}
+  \begin{tabular}{llrrrrr}
+    \toprule
+    način & okolje & $P_\text{idle}$ [W] & sl/s & mJ/sl. & W pri 15 sl/s & W pri 30 sl/s \\
+    \midrule
+    15\,W & \lithium{} FP16 & 4,90 & 416,3 & 25,5 & 5,14 & 5,36 \\
+    15\,W & TensorRT FP16 + graf & 4,90 & 428,2 & 27,0 & 5,16 & 5,41 \\
+    15\,W & Darknet FP16 & 4,90 & 98,5 & 103,6 & 5,79 & 6,65 \\
+    MAXN & \lithium{} FP16 & 4,99 & 683,2 & 26,8 & 5,19 & 5,45 \\
+    MAXN & TensorRT FP16 + graf & 4,99 & 684,8 & 28,8 & 5,23 & 5,51 \\
+    MAXN & Darknet FP16 & 4,99 & 154,6 & 107,2 & 5,83 & 6,68 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+Načina 15\,W in MAXN se razlikujeta predvsem pri največji hitrosti: pogon \lithium{} doseže v načinu MAXN
+\SI{683}{\slika\per\second} (okoli $1{,}6\times$ več kot pri 15\,W), ker je frekvenca GPE do \SI{1020}{\mega\hertz}.
+Pri fiksni hitrosti je razlika majhna: pri \SI{30}{\slika\per\second} je moč v načinu MAXN
+\SI{5.45}{\watt} proti \SI{5.36}{\watt}, mirovna poraba pa je v tem načinu višja za \SI{0.08}{\watt}, torej je poraba nad
+mirovno praktično enaka. Energija na sliko pri neomejeni hitrosti je v načinu MAXN celo malo višja ($26{,}8$ proti
+$25{,}5$\,mJ). Za napravo, ki obdeluje fiksno število slik na sekundo, način napajanja torej bistveno ne vpliva na porabo.
+\preveri{dodati način 7\,W, ko bo izmerjen (zahteva ponovni zagon naprave)}
 
-\section{Energija na sličico}
-\opomba{Energija pri neomejeni hitrosti proti pri \SI{30}{\slika\per\second}; race-to-idle proti
-enakomernemu tempu; vpliv DVFS (čas sličice pri omejitvi \SI{30}{\slika\per\second} je daljši kot pri
-neomejeni, ker regulator zniža takt).}
+\section{Energija na sliko}
+\label{sec:energija-slika}
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{power_at_30fps_by_mode_sl}
+  \caption{Moč plošče pri \SI{30}{\slika\per\second} po načinih napajanja. Siva barva je mirovna poraba v tem načinu.}
+  \label{fig:moc30}
+\end{figure}
+Pri neomejeni hitrosti pogon porabi \SI{10.5}{\watt} in obdela \SI{418}{\slika\per\second}, torej $25{,}2$\,mJ na sliko. Pri
+\SI{30}{\slika\per\second} je plošča pri \SI{5.31}{\watt}, kar je $177$\,mJ na sliko, od tega $162$\,mJ za mirovanje. Skupna energija
+na sliko je torej pri nizkih hitrostih visoka, ker moramo ves čas plačevati mirovno porabo; zato je smiselna mejna energija
+$E_\text{m}$. Mejna energija pri \SI{30}{\slika\per\second} je $14{,}6$\,mJ na sliko, pri neomejeni hitrosti $13{,}6$\,mJ (izračunano iz
+tabele): pri enakomernem tempu in pri teku do konca se torej porabi skoraj enako energije nad mirovanjem.
+Razlog je regulator DVFS: pri omejitvi \SI{30}{\slika\per\second} zniža frekvenco GPE (povprečno okoli \SI{306}{\mega\hertz}), čas slike
+se podaljša z \SI{2.4}{\milli\second} na \SI{5.2}{\milli\second}, mejna energija na sliko pa ostane skoraj enaka.
 
 \section{Zmanjšanje mirovne porabe naprave}
 \label{sec:mirovna}
-\opomba{Tabela sprememb (zagon brez grafičnega namizja, izklop WiFi/BT, izklop jeder CPE, način \texttt{powersave}):
-mirovna poraba in moč pri \SI{30}{\slika\per\second} pred in po vsaki spremembi, skupni prihranek
-(\texttt{bench/floor/}). Primerjava: prihranek sistema proti prihranku pogona ($3{,}83 \rightarrow 0{,}44$\,W).}
+\begin{table}[htbp]
+  \centering\small
+  \caption{Kumulativne spremembe sistema in učinek na mirovno porabo ter moč pogona \lithium{} pri \SI{30}{\slika\per\second}
+  (3 ponovitve).}
+  \label{tab:mirovna}
+  \begin{tabular}{lrrr}
+    \toprule
+    sprememba & mirovna poraba [W] & W pri 30 sl/s & nad mirovno [W] \\
+    \midrule
+    izhodišče & 4,910 & 5,293 & 0,383 \\
+    + izklop WiFi in Bluetooth & 4,842 & 5,314 & 0,471 \\
+    + izklop dveh jeder CPE (4 aktivna) & 4,770 & 5,208 & 0,438 \\
+    + regulator \texttt{powersave} & 4,713 & 5,151 & 0,438 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+Ker pri nizkih hitrostih prevladuje mirovna poraba, smo preverili, koliko jo lahko zmanjšamo s spremembami sistema
+(\texttt{bench/floor/}). Tabela~\ref{tab:mirovna} prikazuje kumulativne spremembe: izklop radijev, izklop dveh od šestih
+jeder CPE in nastavitev regulatorja \texttt{powersave}. Skupaj zmanjšajo mirovno porabo za okoli \SI{0.2}{\watt}
+($-4\,\%$), moč pri \SI{30}{\slika\per\second} pa za \SI{0.14}{\watt} ($-2{,}7\,\%$). Posamezne spremembe so majhne, izklop radijev sam
+znotraj šuma ne spremeni skoraj ničesar. Zagon brez grafičnega namizja ni bil uporaben, ker naprava že privzeto uporablja zagonski cilj
+\texttt{multi-user.target}. Primerjava s pogonom: optimizacije pogona so porabo pri \SI{30}{\slika\per\second} znižale za
+\SI{3.4}{\watt} ($3{,}83 \rightarrow 0{,}44$\,W nad mirovanjem), sistemske spremembe pa za le \SI{0.14}{\watt}. Večina
+prihranka torej izvira iz programske opreme na GPE, ne iz konfiguracije sistema.
+\preveri{ponovite meritev z več ponovitvami, če bo čas; razlike med koraki so znotraj šuma ponovitev}
 
 \section{Razprava in omejitve}
-\opomba{
-\begin{itemize}
-  \item En model, ena naprava, ena vhodna slika pri meritvah hitrosti (vrednosti vhoda vplivajo na moč le malo).
-  \item TensorRT INT8 brez umerjanja; INT8 \lithium{} s skalami po tenzorju (ne po kanalu).
-  \item Meritve moči na ravni plošče (vključno z ventilatorjem), vzorčenje \SI{50}{\hertz}.
-  \item Posploševanje na druge modele (YOLOv4/v7-tiny) ni preverjeno.
-  \item Absolutna natančnost modela je nižja od objavljene (razdelek~\ref{sec:natancnost}).
-  \item Razporeditev ukazov v jedru in izbira TensorRT sta odvisni od različice (TensorRT 10.3, CUDA 12.6).
-\end{itemize}}
+Rezultati kažejo, da specializacija pogona prinese prihranek, a ta pri fiksni hitrosti ni velik, ker prevladuje mirovna
+poraba naprave. Največji prispevek ni bil algoritemski, temveč odprava pomnilniške težave, ki jo je mogoče najti le z
+merjenjem celotne slike. Omejitve: en model, ena naprava in ena vhodna slika pri meritvah hitrosti; poraba je merjena
+na ravni plošče, vključno z ventilatorjem, z vzorčenjem \SI{50}{\hertz}; TensorRT INT8 je brez umerjanja in \lithium{} INT8
+uporablja merila po tenzorju; posploševanje na druge modele (YOLOv4-tiny, YOLOv7-tiny) ni preverjeno; absolutna
+natančnost modela je nižja od objavljene (razdelek~\ref{sec:natancnost}); rezultat je odvisen od različic TensorRT 10.3 in
+CUDA 12.6.

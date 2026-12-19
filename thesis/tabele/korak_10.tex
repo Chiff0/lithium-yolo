@@ -1,0 +1,17 @@
+% ustvarjeno z bench/stats.py, ne urejajte ročno
+\begin{table}[htbp]
+\centering\scriptsize
+\caption{Korak 10 (sloj 0 na CUTLASS (z dopolnitvijo) + samodejna izbira) v primerjavi s prejšnjim korakom, orodjem Darknet in orodjem TensorRT (15\,W, isto delo na sliko). Stolpec $\times$ pove, kolikokrat je ta korak hitrejši od vrstice (95\,\% interval zaupanja). Moč je podana nad mirovno porabo (4{,}87\,W) pri \SI{30}{\slika\per\second}, energija pri neomejeni hitrosti.}
+\label{tab:korak-10}
+\begin{tabular}{lrrrrr}
+\toprule
+& sl/s & $\times$ ta korak & p99 [ms] & nad mir. [W] & mJ/sl. \\
+\midrule
+prejšnji korak (09) & $145{,}7 \pm 2{,}4$ & $1{,}25$ [1{,}24; 1{,}27] & 7{,}09 & 0{,}86 & 60{,}9 \\
+\textbf{ta korak (10)} & $182{,}5 \pm 1{,}3$ & -- & 5{,}77 & 0{,}64 & 47{,}7 \\
+Darknet cuDNN FP16 & $98{,}4 \pm 0{,}3$ & $1{,}85$ [1{,}84; 1{,}86] & 10{,}27 & 1{,}72 & 103{,}1 \\
+TensorRT FP16 & $397{,}0 \pm 0{,}9$ & $0{,}46$ [0{,}46; 0{,}46] & 2{,}55 & 0{,}52 & 28{,}0 \\
+TensorRT FP16 + graf & $427{,}9 \pm 0{,}7$ & $0{,}43$ [0{,}42; 0{,}43] & 2{,}37 & 0{,}51 & 26{,}8 \\
+\bottomrule
+\end{tabular}
+\end{table}

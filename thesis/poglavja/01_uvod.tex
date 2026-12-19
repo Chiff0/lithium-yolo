@@ -1,49 +1,73 @@
+% OSNUTEK: besedilo je pripravilo orodje UI (Claude) na podlagi gradiva v gradivo/; avtor ga mora
+% prebrati, preveriti vsa dejstva in številke ter predelati v svoj slog. Odstavek v razdelku 1.0 je izviren avtorjev.
 \chapter{Uvod}
 \label{pog:uvod}
 
-
-Glavni cilj dela je bil implementirati energijsko varcen pogon za sklepanje (inference engine) za robne naprave kot so Nvidia Jetson Orin Nano. 
-Projekt je namenjen primarno za robne naprave ki imajo omejeno energijsko porabo (npr. baterijsko napajanje) in vsebujejo CUDA jedra, najbolj vidimo 
-uporabo v robotiki. Prvo smo razvili naivno implementacijo ki je delovala, vendar je bila počasna in neučinkovita. Nato smo jo sproti optimizirali in 
-dokumentirali vsak korak, pri čemer smo merili hitrost in pravilnost (vsaka optimizacija je bila preverjena proti referenčnemu izhodu Darknet-a). 
-Rezultati so zadovoljivi, v primerjavi z TensorRT (industrijski standard) smo dosegli 6 procentov nižjo porabo energije pri fiksnih 30 slikah na sekundo.   
+Glavni cilj dela je bil izdelati energijsko varčen pogon za sklepanje \eng{inference engine} za robne naprave,
+kot je NVIDIA Jetson Orin Nano. Take naprave imajo omejeno energijsko porabo (na primer baterijsko napajanje) in vsebujejo
+grafično procesno enoto s CUDA jedri, največ pa jih srečamo v robotiki. Najprej smo izdelali naivno različico, ki je
+delovala, vendar je bila počasna in neučinkovita. Nato smo jo korak za korakom optimizirali ter po vsakem koraku izmerili
+hitrost in pravilnost: vsaka optimizacija je bila preverjena proti referenčnemu izhodu Darknet. Končni pogon pri
+obdelavi \SI{30}{\slika\per\second} porabi le \SI{0.43}{\watt} več kot naprava v mirovanju, kar je manj kot pri
+TensorRT (\SI{0.51}{\watt}), industrijskem standardu za to področje.
 
 \section{Motivacija}
-\opomba{
-\begin{itemize}
-  \item Zaznavanje objektov na robnih napravah \eng{edge}: kamere, roboti, droni; omejena poraba energije, npr. baterija
-  \item Pri vgrajenih napravah šteje energija na sličico in poraba pri fiksni hitrosti
-        (npr.\ \SI{30}{\slika\per\second}), ne samo največja prepustnost.
-  \item Običajni pristop: prenesemo obstoječe ogrodje (Darknet, TensorRT) in ga uporabimo.
-        Vprašanje: koliko lahko prihranimo z ročno napisano implementacijo?
-\end{itemize}}
+Zaznavanje objektov na robnih napravah \eng{edge devices} je sestavni del sodobnih sistemov, od mobilnih robotov in
+brezpilotnih letalnikov do pametnih kamer. Taki sistemi so pogosto napajani iz baterije ali iz omejenega vira, zato
+je poraba energije ena od pomembnih omejitev; ob njej štejeta še zakasnitev in cena naprave. Za razliko od strežnikov je
+pri vgrajenih napravah pomembnejša energija, porabljena za eno sliko, in poraba pri fiksni hitrosti
+(na primer \SI{30}{\slika\per\second}, kolikor jih zajame običajna kamera), kot pa največja možna prepustnost.
+
+Običajni pristop je, da obstoječe ogrodje (Darknet, TensorRT) prenesemo na ciljno napravo in ga uporabimo. To je hitro in
+zanesljivo, a ogrodje je splošno: podpira številne modele, razporeditve podatkov in strojne različice. Zanima nas, koliko
+lahko prihranimo, če za en sam, znan model napišemo specializiran pogon, in iz katerih sprememb ti prihranki izvirajo.
+Pri tem nas ne zanima le hitrejše delovanje: hitrejši pogon porabi manj časa, ne nujno pa tudi manj energije, saj se pri
+fiksni hitrosti poraba naprave ne zmanjšuje sorazmerno s časom (poglavje~\ref{pog:rezultati}).
 
 \section{Cilji in raziskovalno vprašanje}
-\opomba{Predlog raziskovalnega vprašanja: \emph{Koliko energije na sličico lahko prihrani
-namenski pogon za sklepanje v primerjavi s splošnimi ogrodji na napravi Jetson Orin Nano in
-iz katerih optimizacij izvirajo prihranki?}
-Cilji: (1) pogon \lithium{} od začetka v C++23/CUDA, (2) pravilnost, preverjena po plasteh
-proti Darknetu, (3) sistematična lestvica optimizacij z meritvijo hitrosti in moči po vsakem
-koraku, (4) poštena primerjava z Darknetom in TensorRT, (5) INT8, (6) zmanjšanje mirovne
-porabe naprave.}
-
-
+Raziskovalno vprašanje dela je: \emph{koliko energije na sliko lahko prihrani namenski pogon za sklepanje v primerjavi s
+splošnimi ogrodji na napravi Jetson Orin Nano in iz katerih optimizacij izvirajo prihranki?} Za odgovor smo si zastavili
+naslednje cilje:
+\begin{enumerate}
+  \item izdelati pogon \lithium{} od začetka v jezikih C++23 in CUDA, brez odvisnosti od ogrodij za globoko učenje
+        (uporabljamo le knjižnici cuBLAS in CUTLASS);
+  \item pravilnost pogona preveriti po plasteh proti referenčnemu izpisu orodja Darknet;
+  \item izdelati sistematično lestvico optimizacij z meritvijo hitrosti in moči po vsakem koraku;
+  \item pošteno primerjati pogon z orodjema Darknet in TensorRT, pri čemer vsa okolja opravljajo isto delo;
+  \item izdelati različico INT8 in izmeriti njen vpliv na natančnost;
+  \item preveriti, koliko se da zmanjšati mirovno porabo same naprave, ki pri nizkih hitrostih prevladuje.
+\end{enumerate}
 
 \section{Prispevki}
-\opomba{Kratek seznam s številkami (izpolnite po končnih meritvah):
+Delo prispeva naslednje.
 \begin{itemize}
-  \item pogon \lithium{}: \SI{418}{\slika\per\second} (9,7-krat hitreje kot prva različica na GPE), prepustnost 2\,\% pod
-        TensorRT FP16 z grafi CUDA in 6\,\% nad njim brez grafov, energija na sličico 6\,\% nižja;
-        pri \SI{30}{\slika\per\second} le \SI{0.43}{\watt} nad mirovno porabo (TensorRT \SI{0.51}{\watt}, Darknet \SI{1.72}{\watt});
-  \item lestvica 16 optimizacij z ločeno izmerjenim prispevkom vsake;
-  \item ugotovitev, da je bil največji posamezni prispevek prehod z upravljanega
-        \eng{managed} na napravni pomnilnik, ki ga orodja za profiliranje jeder ne pokažejo;
-  \item primerjava arhitekture izvajalnega grafa s TensorRT (kje zmaga kateri);
-  \item INT8 z umerjanjem na COCO in meritvijo natančnosti;
-  \item ponovljivo merilno ogrodje (vsak korak lestvice je zgrajen iz svoje zaveze v gitu).
-\end{itemize}}
+  \item Pogon \lithium{} doseže \SI{418}{\slika\per\second} (9,7-krat hitreje kot prva različica na GPE). Njegova
+        prepustnost je za 2\,\% nižja od TensorRT FP16 z grafi CUDA in za 6\,\% višja od TensorRT brez grafov;
+        energija na sliko pri največji hitrosti je za 6\,\% nižja kot pri TensorRT z grafi.
+  \item Pri \SI{30}{\slika\per\second} porabi \lithium{} le \SI{0.43}{\watt} nad mirovno porabo plošče, TensorRT
+        \SI{0.51}{\watt} in Darknet \SI{1.72}{\watt}. V celotni porabi plošče je razlika proti TensorRT majhna
+        (okoli 1,5\,\%), ker mirovna poraba (\SI{4.87}{\watt}) prevladuje.
+  \item Lestvica 16 optimizacij, pri kateri je prispevek vsake izmerjen posebej, s povprečjem, standardnim odklonom
+        in intervalom zaupanja.
+  \item Ugotovitev, da je bil največji posamezni prispevek prehod z upravljanega na napravni pomnilnik, ki ga orodja
+        za profiliranje jeder ne pokažejo (razdelek~\ref{sec:pomnilnik}).
+  \item Primerjava arhitekture izvajalnega grafa s TensorRT.
+  \item Različica INT8 z umerjanjem na podatkih COCO in meritvijo natančnosti (razdelek~\ref{sec:int8}).
+  \item Ponovljivo merilno ogrodje: vsak korak lestvice je zgrajen iz svoje zaveze v gitu.
+\end{itemize}
+
+\section{Uporaba orodij umetne inteligence}
+\label{sec:uporaba-ui}
+\preveri{besedilo uskladite z mentorjem in z navodili UL (Smernice UL za uporabo UI, junij 2026); navedite orodje, datum, namen in dele dela; po predelavi besedila posodobite, kaj je v njem še od UI}
+Pri delu so bila uporabljena orodja umetne inteligence (Claude, Anthropic, prek okolja Claude Code, december 2026) za:
+(1) razvoj dela izvorne kode, med drugim celotne različice INT8 (razdelek~\ref{sec:int8}); (2) pripravo merilnih in statističnih
+skript ter slik; (3) prvi osnutek besedila poglavij, ki ga je orodje pripravilo na podlagi meritev, zapiskov in izvorne kode.
+Merilne skripte je na napravi zaganjalo orodje, meritve pa potekajo na avtorjevi opremi. Avtor je odgovoren za vsebino, številke in sklepe.
 
 \section{Struktura dela}
-\opomba{En stavek na poglavje: poglavje~\ref{pog:ozadje} \dots, poglavje~\ref{pog:pogon}
-\dots, poglavje~\ref{pog:metodologija} \dots, poglavje~\ref{pog:rezultati} \dots,
-poglavje~\ref{pog:sklep} \dots}
+V poglavju~\ref{pog:ozadje} predstavimo model YOLOv3-tiny, pretvorbo konvolucije v množenje matrik, arhitekturo GPE in
+platformo Jetson ter obstoječa izvajalna okolja. Poglavje~\ref{pog:pogon} opisuje zasnovo pogona \lithium{}, vsako
+optimizacijo s problemom, rešitvijo in učinkom, ter kvantizacijo INT8. Poglavje~\ref{pog:metodologija} razloži, kako smo
+merili hitrost, moč in natančnost, poglavje~\ref{pog:rezultati} pa prikaže rezultate, med njimi lestvico optimizacij,
+primerjavo s TensorRT in Darknet, načine napajanja in mirovno porabo. Poglavje~\ref{pog:sklep} povzame ugotovitve in
+nakaže nadaljnje delo.

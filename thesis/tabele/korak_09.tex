@@ -1,0 +1,17 @@
+% ustvarjeno z bench/stats.py, ne urejajte ročno
+\begin{table}[htbp]
+\centering\scriptsize
+\caption{Korak 09 (implicitni GEMM (CUTLASS)) v primerjavi s prejšnjim korakom, orodjem Darknet in orodjem TensorRT (15\,W, isto delo na sliko). Stolpec $\times$ pove, kolikokrat je ta korak hitrejši od vrstice (95\,\% interval zaupanja). Moč je podana nad mirovno porabo (4{,}87\,W) pri \SI{30}{\slika\per\second}, energija pri neomejeni hitrosti.}
+\label{tab:korak-09}
+\begin{tabular}{lrrrrr}
+\toprule
+& sl/s & $\times$ ta korak & p99 [ms] & nad mir. [W] & mJ/sl. \\
+\midrule
+prejšnji korak (08) & $85{,}4 \pm 0{,}5$ & $1{,}71$ [1{,}68; 1{,}73] & 11{,}91 & 1{,}54 & 105{,}6 \\
+\textbf{ta korak (09)} & $145{,}7 \pm 2{,}4$ & -- & 7{,}09 & 0{,}86 & 60{,}9 \\
+Darknet cuDNN FP16 & $98{,}4 \pm 0{,}3$ & $1{,}48$ [1{,}46; 1{,}50] & 10{,}27 & 1{,}72 & 103{,}1 \\
+TensorRT FP16 & $397{,}0 \pm 0{,}9$ & $0{,}37$ [0{,}36; 0{,}37] & 2{,}55 & 0{,}52 & 28{,}0 \\
+TensorRT FP16 + graf & $427{,}9 \pm 0{,}7$ & $0{,}34$ [0{,}34; 0{,}34] & 2{,}37 & 0{,}51 & 26{,}8 \\
+\bottomrule
+\end{tabular}
+\end{table}

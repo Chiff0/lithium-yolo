@@ -13,7 +13,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lang  # noqa: E402
 import plot as P  # noqa: E402
+from lang import N, T  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
 # reference rows under the ladder; the final lithium builds come first (the working
@@ -42,7 +44,7 @@ def held(a, cap):
 def figure(steps, agg, idle, outdir):
     # the CPU step (~0.3 fps) stays in the table: on a linear axis it is invisible,
     # and a log axis would hide the size of the GPU steps
-    rows = [("step", s["engine"], f"{s['id']:02d}  {s['label']}") for s in steps
+    rows = [("step", s["engine"], f"{s['id']:02d}  {lang.L(s['label'])}") for s in steps
             if s["id"] >= FIRST_GPU and (s["engine"], 0) in agg]
     refs = [("ref", r, agg[(r, 0)]["label"]) for r in REFERENCES if (r, 0) in agg]
     entries = rows + refs
@@ -55,21 +57,24 @@ def figure(steps, agg, idle, outdir):
         a = agg[(engine, 0)]
         color = P.FRAMEWORK[a["framework"]]
         ax_fps.barh(yi, a["fps"], height=0.66, color=color, edgecolor=P.SURFACE, linewidth=2)
-        ax_fps.text(a["fps"], yi, f"  {a['fps']:.0f}", va="center", fontsize=8, color=P.INK)
+        ax_fps.text(a["fps"], yi, f"  {N(a['fps'], '.0f')}", va="center", fontsize=8, color=P.INK)
 
         b = agg.get((engine, 30))
         if held(b, 30):
             ax_w.barh(yi, idle, height=0.66, color=P.IDLE, edgecolor=P.SURFACE, linewidth=2)
             ax_w.barh(yi, b["vdd_in"] - idle, left=idle, height=0.66, color=color,
                       edgecolor=P.SURFACE, linewidth=2)
-            ax_w.text(b["vdd_in"], yi, f"  {b['vdd_in']:.2f}", va="center", fontsize=8, color=P.INK)
+            ax_w.text(b["vdd_in"], yi, f"  {N(b['vdd_in'])}", va="center", fontsize=8, color=P.INK)
         else:
-            ax_w.text(0.05, yi, "cannot hold 30 fps", va="center", fontsize=8, color=P.INK2)
+            ax_w.text(0.05, yi, T("cannot hold 30 fps"), va="center", fontsize=8, color=P.INK2)
 
+    for ax in (ax_fps, ax_w):
+        if lang.SL:
+            ax.xaxis.set_major_formatter(lang.tick_formatter())
     top_fps = max(agg[(e, 0)]["fps"] for _, e, _ in entries)
     ax_fps.set_xlim(0, top_fps * 1.12)
-    ax_fps.set_xlabel("frames per second, uncapped")
-    ax_fps.set_title("Throughput", fontsize=10)
+    ax_fps.set_xlabel(T("frames per second, uncapped"))
+    ax_fps.set_title(T("Throughput"), fontsize=10)
     ax_fps.set_yticks(y)
     ax_fps.set_yticklabels([label for _, _, label in entries], fontsize=8.5)
     for tick, (kind, _, _) in zip(ax_fps.get_yticklabels(), entries):
@@ -80,21 +85,27 @@ def figure(steps, agg, idle, outdir):
 
     held_w = [agg[(e, 30)]["vdd_in"] for _, e, _ in entries if held(agg.get((e, 30)), 30)]
     ax_w.set_xlim(0, max(held_w) * 1.15)
-    ax_w.set_xlabel("board power at 30 fps, W (grey = idle floor)")
-    ax_w.set_title("Power at 30 fps", fontsize=10)
+    ax_w.set_xlabel(T("board power at 30 fps, W (grey = idle floor)"))
+    ax_w.set_title(T("Power at 30 fps"), fontsize=10)
     ax_w.grid(axis="y", visible=False)
     ax_w.tick_params(axis="y", length=0)
 
     present = {agg[(e, 0)]["framework"] for _, e, _ in entries}
     handles = [plt.Rectangle((0, 0), 1, 1, color=P.FRAMEWORK[f]) for f in P.FRAMEWORK if f in present]
     labels = [P.FRAMEWORK_NAME[f] for f in P.FRAMEWORK if f in present]
-    fig.legend(handles + [plt.Rectangle((0, 0), 1, 1, color=P.IDLE)], labels + ["idle floor"],
+    fig.legend(handles + [plt.Rectangle((0, 0), 1, 1, color=P.IDLE)], labels + [T("idle floor")],
                loc="lower left", bbox_to_anchor=(0.01, -0.01), ncol=4, fontsize=8.5)
     cpu = agg.get((f"ladder_{0:02d}", 0))
-    note = f"step 00 (CPU backend, {cpu['fps']:.2f} fps) is in the table only" if cpu else ""
-    note += "\n* INT8: lithium calibrated on 200 COCO images; TensorRT plan uncalibrated (speed only)"
+    if lang.SL:
+        note = f"korak 00 (CPE, {N(cpu['fps'])} sl/s) je samo v tabeli" if cpu else ""
+        note += "\n* INT8: lithium umerjen na 200 slikah COCO; načrt TensorRT neumerjen (le hitrost)"
+    else:
+        note = f"step 00 (CPU backend, {cpu['fps']:.2f} fps) is in the table only" if cpu else ""
+        note += "\n* INT8: lithium calibrated on 200 COCO images; TensorRT plan uncalibrated (speed only)"
     fig.text(0.99, 0.005, note, ha="right", va="bottom", fontsize=7.5, color=P.INK2)
-    fig.suptitle("lithium optimisation ladder, YOLOv3-tiny 416x416 on Jetson Orin Nano (one bar per commit)",
+    fig.suptitle("Lestvica optimizacij pogona lithium, YOLOv3-tiny 416×416 na Jetson Orin Nano (en stolpec na zavezo v gitu)"
+                 if lang.SL else
+                 "lithium optimisation ladder, YOLOv3-tiny 416x416 on Jetson Orin Nano (one bar per commit)",
                  x=0.01, ha="left", fontsize=11, fontweight="bold")
     fig.tight_layout(rect=(0, 0.04, 1, 0.97))
     P.save(fig, outdir, "ladder")

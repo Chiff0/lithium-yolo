@@ -11,6 +11,7 @@ import json
 import math
 import os
 import statistics
+import lang
 import sys
 from collections import defaultdict
 
@@ -29,10 +30,10 @@ INK2 = "#52514e"
 GRID = "#e4e3df"
 IDLE = "#c9c8c2"
 FRAMEWORK = {"lithium": "#2a78d6", "darknet": "#eb6834", "tensorrt": "#1baf7a"}
-FRAMEWORK_NAME = {"lithium": "lithium (ours)", "darknet": "Darknet", "tensorrt": "TensorRT"}
+FRAMEWORK_NAME = {"lithium": lang.T("lithium (ours)"), "darknet": "Darknet", "tensorrt": "TensorRT"}
 RAILS = [("vdd_cpu_gpu_cv", "VDD_CPU_GPU_CV", "#2a78d6"),
          ("vdd_soc", "VDD_SOC", "#eb6834"),
-         ("rest", "rest of board", "#1baf7a")]
+         ("rest", lang.T("rest of board"), "#1baf7a")]
 
 plt.rcParams.update({
     "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
@@ -78,7 +79,7 @@ def aggregate(rows):
     for k, rs in groups.items():
         caveat = rs[0].get("caveat", "")
         a = {"engine": k[0], "cap": k[1], "framework": rs[0]["framework"],
-             "label": rs[0]["label"] + (" *" if caveat else ""), "caveat": caveat,
+             "label": lang.L(rs[0]["label"] + (" *" if caveat else "")), "caveat": caveat,
              "precision": rs[0]["precision"], "n": len(rs)}
         for key in keys:
             vals = [num(r.get(key)) for r in rs]
@@ -90,6 +91,7 @@ def aggregate(rows):
 
 
 def save(fig, outdir, name):
+    name = name + ("_sl" if lang.SL else "")
     fig.savefig(f"{outdir}/{name}.png", dpi=200, bbox_inches="tight")
     fig.savefig(f"{outdir}/{name}.pdf", bbox_inches="tight")
     plt.close(fig)
