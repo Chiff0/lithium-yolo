@@ -3,20 +3,20 @@
 
 Pogon \lithium{} je od začetka napisan v jezikih C++23 in CUDA. Začel je kot
 učbeniška zasnova (im2col in cuBLAS, FP32, eno jedro na operacijo) s \SI{43.1}{\slika\per\second}, končali pa smo pri
-\SI{567}{\slika\per\second} po šestnajstih posamično zapisanih in posamično izmerjenih korakih.
+\SI{567}{\slika\per\second} po šestnajstih posamično zapisanih in izmerjenih korakih.
 Dva koraka prispevata največ: implicitni GEMM s knjižnico CUTLASS ($1{,}71\times$) in opustitev upravljanega
 pomnilnika ($1{,}68\times$); preostali so med 2 in 25\,\%. V tem poglavju vsak korak opišemo po vzorcu: problem, sprememba,
-zakaj pomaga. Številke z intervali zaupanja so zbrane v poglavju~\ref{pog:rezultati} (tabela~\ref{tab:lestvica-statistika}); tu se
+pojasnitev. Številke z intervali zaupanja so zbrane v poglavju~\ref{pog:rezultati} (tabela~\ref{tab:lestvica-statistika}); tu se
 nanje le sklicujemo.
 
 \section{Zasnova}
-Pogon ima ločeni zaledji \eng{backends} za CPE in GPE za skupnim abstraktnim vmesnikom \texttt{Backend}, ki ponuja
-operacije konvolucije, združevanja, povečave, združevanja tenzorjev, plasti YOLO, prenosa in sinhronizacije. Razčlenjevalnik
-prebere datoteki cfg in uteži (format Darknet), \texttt{build\_network} izračuna oblike tenzorjev vseh 24 plasti, funkcija
+Pogon ima ločeni zaledji \eng{backends} za CPE in GPE s skupnim abstraktnim vmesnikom \texttt{Backend}, ki ponuja
+operacije konvolucije, združevanja, povečave, združevanja tenzorjev, plasti YOLO, prenosa in sinhronizacije. Razčlenjevalnik \eng{parser}
+prebere datoteki cfg in uteži (Darknet format), \texttt{build\_network} izračuna oblike tenzorjev vseh 24 plasti, funkcija
 \texttt{forward()} pa jih po vrsti izvede prek zaledja in mu pri tem prepusti zlivanje, kjer ga graf dopušča. Vsi
-vmesni tenzorji ležijo v enem pomnilniškem bloku, vsak odmaknjen na večkratnik 64 elementov; CUTLASS namreč zahteva
-poravnane vrstice (nepravilna poravnava je pri tenzorjih s 255 kanali povzročala sesutje). Plast \texttt{route} z enim
-virom je zgolj vzdevek \eng{alias} na pomnilnik vira in ne kopira ničesar.
+vmesni tenzorji ležijo v enem pomnilniškem bloku, vsak zamaknjen za večkratnik 64 elementov; CUTLASS namreč zahteva
+poravnane vrstice. 
+Plast \texttt{route} z enim virom je zgolj vzdevek \eng{alias} na pomnilnik vira in ne kopira ničesar.
 
 Vrsta podatkov v aktivacijah je predlogovni tip \texttt{act\_t} (\texttt{float}, \texttt{\_\_half} ali \texttt{int8\_t}), pomožni
 funkciji \texttt{ld()} in \texttt{st()} pa pretvarjata v \texttt{float} in nazaj, tako da jedra vedno seštevajo v FP32
@@ -25,33 +25,33 @@ funkciji \texttt{ld()} in \texttt{st()} pa pretvarjata v \texttt{float} in nazaj
 optimizacij, da lahko zgradimo vsak stari korak (razdelek~\ref{sec:lestvica-gradnja}).
 
 \section{Razčlenjevanje modela in gradnja omrežja}
-Format Darknet je sestavljen iz besedilne datoteke cfg, ki našteje plasti in njihove parametre, in binarne datoteke uteži.
-Razčlenjevalnik prebere plasti, uteži in parametre paketne normalizacije ter za vsako plast izračuna obliko izhoda
-(razdelek~\ref{sec:yolo}); plasti \texttt{route} in \texttt{upsample} se obravnavata kot posebna primera. Vhodno sliko
+Darknet format je sestavljen iz besedilne datoteke cfg, ki našteje plasti in njihove parametre, in binarne datoteke uteži.
+Razčlenjevalnik \eng{parser} prebere plasti, uteži in parametre paketne normalizacije ter za vsako plast izračuna obliko izhoda
+(razdelek~\ref{sec:yolo}); \texttt{route} in \texttt{upsample} se obravnavata kot posebna primera. Vhodno sliko
 pred vstopom v mrežo pripravimo s postopkom \emph{letterbox}: zmanjšamo jo na $416\times416$ ob ohranjanju razmerja
 stranic, preostanek pa zapolnimo z nevtralno vrednostjo. Pri tem uporabljamo isto celoštevilsko aritmetiko kot
 Darknet, da je vhod primerljiv.
 
 \section{Preverjanje pravilnosti}
 \label{sec:pravilnost}
-Vsaka številka v nadaljevanju velja le, če je pogon pravilen. Zato test \texttt{test\_reference} za eno referenčno sliko
-primerja izhod \emph{vsake} plasti z izpisom orodja Darknet. Mera je relativna napaka
+Vsaka številka v nadaljevanju velja le, če pogon deluje pravilno. Zato test \texttt{test\_reference} za eno referenčno sliko
+primerja izhod \emph{vsake} plasti z izpisom Darknet-a. Mera je relativna napaka
 $\max|\Delta| / \max|x|$ po plasteh, meja pa je $10^{-5}$ za FP32. Pri FP32 uspeje vseh 24 plasti brez zlivanja in vseh
 18 primerjanih plasti z zlivanjem (šest jih zlitje odstrani), najslabša napaka je okoli $5\cdot10^{-6}$. Pri FP16 so
 napake reda $10^{-3}$ (od $6\cdot10^{-4}$ do $7\cdot10^{-3}$); to je pričakovano zaokroževanje, zato test FP16 po
 zasnovi označi za neuspešnega glede na tolerance FP32. Test vsak način požene trikrat in pred zadnjim prehodom vse izhode
-izniči, tako da preveri tudi ponovno predvajanje grafa CUDA, ne le zajema. Pravilnost celotnega sklepanja potrdi
+izniči, tako da preveri tudi ponovno predvajanje CUDA grafa, ne le zajema. Pravilnost celotnega sklepanja potrdi
 ocena natančnosti na zbirki COCO (razdelek~\ref{sec:natancnost}).
 
 \section{Izhodiščna izvedba na GPE}
-Korak~01 lestvice je učbeniška zasnova. Konvolucijo prevede z jedrom im2col in klicem \texttt{cublasGemmEx} v
+Korak~01 lestvice je naivna implementacija. Konvolucijo prevede z jedrom im2col in klicem \texttt{cublasGemmEx} v
 razporeditvi NCHW in FP32; paketna normalizacija, aktivacija, združevanje, \texttt{route}, \texttt{upsample} in YOLO so
 vsaka svoje jedro. Ta različica doseže \SI{43.1}{\slika\per\second}; pri \SI{30}{\slika\per\second} plošča porabi
 \SI{8.69}{\watt}. Različica na CPE (korak~00) doseže le \SI{0.26}{\slika\per\second} in je v lestvici le za primerjavo.
 
 \section{Optimizacije}
 \label{sec:optimizacije}
-Razdelki sledijo lestvici (slika~\ref{fig:lestvica}). Vsak korak je posebna zaveza v gitu; pospešitev je podana kot razmerje
+Razdelki sledijo lestvici (slika~\ref{fig:lestvica}). Vsak korak je posebna zaveza \eng{commit} v gitu; pospešitev je podana kot razmerje
 glede na prejšnji korak.
 
 \subsection{Nižja natančnost: TF32 in FP16}
@@ -66,8 +66,8 @@ seštevanje ostaja v FP32.
 \input{tabele/korak_06}
 
 \subsection{Zlaganje paketne normalizacije v uteži}
-Paketna normalizacija je pri sklepanju linearna preslikava kanala, zato jo lahko vgradimo v uteži konvolucije enkrat,
-ob gradnji omrežja:
+Paketna normalizacija je pri sklepanju linearna preslikava kanala, zato jo lahko uvedemo v uteži konvolucije enkrat ob gradnji omrežja, 
+ne pa kot samostojno jedro: 
 \begin{equation}
   w' = w\,\frac{\gamma}{\sqrt{\sigma^2+\epsilon}}, \qquad
   b' = \beta - \frac{\mu\,\gamma}{\sqrt{\sigma^2+\epsilon}},
@@ -77,8 +77,8 @@ pristranskosti ($1{,}02\times$, korak~04).
 \input{tabele/korak_04}
 
 \subsection{Razporeditev NHWC}
-Korak~05 spremeni razporeditev iz NCHW v NHWC (slika~\ref{fig:tenzor}) in uteži preuredi v obliko KRSC (filter, vrstica,
-stolpec, kanal). Kanali slikovnega elementa so zdaj skupaj v pomnilniku, zato snop 32 niti bere sosednje odseke in se
+Korak~05 spremeni predstavitev tenzorjev s spominu iz NCHW v NHWC (slika~\ref{fig:tenzor}) in uteži preuredi v obliko KRSC (filter, vrstica,
+stolpec, kanal). Kanali tenzorja so zdaj skupaj v pomnilniku, zato snop 32 niti bere sosednje odseke in se
 dostopi združijo; razporeditev je hkrati pogoj za jedra na tenzorskih jedrih in za CUTLASS ($1{,}11\times$).
 \input{tabele/korak_05}
 
@@ -90,7 +90,7 @@ dostopi združijo; razporeditev je hkrati pogoj za jedra na tenzorskih jedrih in
   prenašata prek pomnilnika (\SI{23.5}{MB}); z zlivanjem se zapiše le izhod po združevanju (\SI{1.4}{MB}).}
   \label{fig:zlivanje}
 \end{figure}
-Ločeno jedro za pristranskost, aktivacijo ali združevanje prebere in znova zapiše celoten tenzor, a opravi le malo
+Ločeno jedro za pristranskost, aktivacijo ali  združevanje prebere in znova zapiše celoten tenzor, a opravi le malo
 računanja, zato je omejeno s pomnilnikom. Slika~\ref{fig:zlivanje} prikazuje primer prve plasti: vmesni tenzor
 ($416\times416\times16$ v FP16, \SI{5.5}{MB}) se brez zlivanja dvakrat zapiše in dvakrat prebere prek pomnilnika, skupni
 promet pa je \SI{23.5}{MB}. Z zlivanjem ostane vmesni rezultat v registrih in prometa je le \SI{1.4}{MB}, 17-krat manj.
@@ -114,9 +114,9 @@ sestavljajo med nalaganjem, matrika im2col pa ne obstaja. Uporabljamo vhode FP16
 računskimi optimizacijami ($1{,}71\times$). Ker nobena ploščica ni najboljša za vse oblike, korak~10 doda samodejno
 uglaševanje: ob prvem klicu za vsako plast zgradimo vse izvedljive konfiguracije ploščic (7, za glavi s 255 kanali še 3 z
 izhodno poravnavo~1), vsako pomerimo (3 ogrevalni zagoni, 10 ponovitev, 2 krogu, najkrajši čas) in obdržimo najhitrejšo.
-Prva plast ima le 3 vhodne kanale, CUTLASS pa zahteva večkratnik števila~8, zato jih dopolnimo z ničlami na 8 ($1{,}25\times$ za
+Prva plast ima le 3 vhodne kanale, CUTLASS pa zanj zahteva večkratnik števila~8, zato jih dopolnimo z ničlami na 8 ($1{,}25\times$ za
 oba dela skupaj). Stranski učinek je, da se izbrana konfiguracija med zagoni procesa razlikuje, kar se v koraku~10--13 vidi kot
-večji raztros med ponovitvami (koeficient variacije do 5\,\% pri koraku~12, sicer pod 1\,\%).
+večja deviacija med ponovitvami (koeficient variacije do 5\,\% pri koraku~12, sicer pod 1\,\%).
 \input{tabele/korak_09}
 \input{tabele/korak_10}
 
@@ -152,13 +152,11 @@ koraka~11 je poučen: izboljšanje računanja ni pomagalo, dokler ni bil odstran
   enega jedra takoj po sinhronizaciji.}
   \label{fig:pomnilnik}
 \end{figure}
-% --- odstavek 1 (izviren avtorjev, popravljen) ---
 Zlito jedro prve plasti je skupaj z direktno konvolucijo prineslo približno 10\,\% pohitritve (korak~12,
 \SI{205}{\slika\per\second}, približno \SI{4.9}{\milli\second} na sliko). Na tej točki smo bili prepričani, da smo
 pridobili večino učinkovitosti, zato smo se osredotočili na dejansko delovanje pomnilnika namesto na izboljševanje
 samega algoritma.
 
-% --- odstavek 2 (izviren avtorjev, popravljen) ---
 Simptom je bil, da se čas slike in čas jeder nista ujemala. Meritev časa slike z urnim časom je pokazala
 \SI{5.7}{\milli\second}, Nsight Compute, ki meri samo čas znotraj jeder, pa je seštevek jeder ocenil le na
 \SI{3.3}{\milli\second}. Profilirnik torej ni mogel pokazati razlike: ta je nastajala \emph{med} jedri, ne v njih.
@@ -185,7 +183,7 @@ Učinek je največji med vsemi koraki: s \SI{204.7}{\slika\per\second} na \SI{34
 sliko z \SI{40.1}{mJ} na \SI{29.0}{mJ}. Pozor na dve vrsti številk: slika~\ref{fig:pomnilnik} je iz ločenega merilnega programa
 (\SI{5.72}{\milli\second} proti \SI{2.92}{\milli\second}, brez prenosa izhoda), lestvica pa iz običajnega tekača s prenosoma.
 
-Nauk je v tem, da graf CUDA pred tem korakom ni pomagal, ker je strošek nastajal ob vsakem zagonu po sinhronizaciji, ne v
+Nauk je v tem, da CUDA graf pred tem korakom ni pomagal, ker je strošek nastajal ob vsakem zagonu po sinhronizaciji, ne v
 številu zagonov. Če se čas slike ne ujema s seštevkom jeder, je treba iskati \emph{med} jedri, ne v njih. Platforma s skupnim
 pomnilnikom ima svoje pasti. V isti zavezi smo prestavili tudi uteži prve plasti v konstantni pomnilnik (to je samo zase
 vredno okoli \SI{0.25}{\milli\second}, 192~$\rightarrow$~201 sl/s).
