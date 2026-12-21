@@ -1,8 +1,7 @@
-% OSNUTEK: besedilo je pripravilo orodje UI (Claude); avtor naj ga predela.
 \chapter{Sklepne ugotovitve}
 \label{pog:sklep}
 
-V delu smo od začetka izdelali pogon za sklepanje \lithium{} za model YOLOv3-tiny na napravi Jetson Orin Nano in ga
+V delu smo od začetka izdelali pogon za sklepanje \lithium{} za model YOLOv3-tiny na napravi Jetson Orin Nano Super in ga
 optimizirali v šestnajstih korakih, ki smo jih po vrsti izmerili. Prva različica na GPE je dosegla \SI{43.1}{\slika\per\second},
 končna \SI{418.4}{\slika\per\second}, torej 9,7-krat več. Pri \SI{30}{\slika\per\second} je delež porabe, ki ga je mogoče
 pripisati pogonu, upadel s \SI{3.83}{\watt} na \SI{0.44}{\watt} (89\,\% manj). Pogon po prepustnosti za 2\,\% zaostaja za
@@ -15,11 +14,15 @@ razlika proti dobremu splošnemu ogrodju je pri stalni hitrosti majhna, ker prev
 Specializacija se izplača: ročno napisan pogon doseže prepustnost TensorRT na 2\,\%, a z nižjo porabo energije. Največji prihranki niso
 bili algoritemski, temveč razumevanje platforme: prehod z upravljanega na napravni pomnilnik je dal $1{,}68\times$ in
 ga profilirniki jeder ne pokažejo. Pri fiksni hitrosti je pogon le še majhen del skupne porabe; ostalo je mirovna poraba naprave, ki jo
-sistemske nastavitve znižajo le za okoli \SI{0.2}{\watt}. Nekatere optimizacije (jedro prve plasti samo zase) ne pomagajo, dokler
+sistemske nastavitve znižajo le za okoli \SI{0.2}{\watt}. Nekatere optimizacije (posebno jedro za komputacijo prve plasti) ne pomagajo, dokler
 ni odpravljen pomnilniški promet; negativne rezultate smo poročali.
 
 \section{Nadaljnje delo}
-Možnosti za nadaljevanje so: INT8 z merili po kanalu in natančnejšim umerjanjem; drugi modeli (YOLOv4-tiny, YOLOv7-tiny) za
-preverjanje posploševanja; zlivanje čez meje plasti ali trajno jedro \eng{persistent kernel}, saj pogon izvede še okoli
-25 jeder na sliko; samodejna generacija specializiranih jeder (tudi z jezikovnimi modeli) s preverjanjem pravilnosti; ter ponovitev na
-drugih napravah in v več zagonih za oceno variance med zagoni.
+Čeprav so nam rezultati diplomske naloge zadovoljivi, vidimo še veliko prostora za izboljšavo.  Na projektu imamo namen delati še 
+naprej zunaj sklopa diplomske naloge. Na napravi Jetson Orin Nano Super 
+je teortična prepustnost pogona za sklepanje \lithium{} >INSERT TEXT ABOUT POSSIBLE IMPROVEMENTS HERE<.
+Druga možnost nadaljnega dela je raziskovanje drugih modelov, kot so YOLOv5 ali YOLOv7, ki bi lahko prinesli boljše rezultate v smislu natančnosti pri podobni hitrosti.
+Prav tako bi lahko \lithium{} razširili za podporo več platformam ki ne vsebujejo CUDA jeder, kot so razni mikroprocesorji, bolj specifično 
+vidimo potencial pri razvoju učinkovitega pogona za FPGA naprave, kar bi imelo velik vpliv za naprave z bolj omejenimi viri energije ki rabijo veliko prepustnost 
+kot so vojaški sistemi, droni in podobno.  
+ 

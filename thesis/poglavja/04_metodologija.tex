@@ -1,4 +1,3 @@
-% OSNUTEK: besedilo je pripravilo orodje UI (Claude) iz gradivo/04_metodologija_dejstva.md; avtor mora preveriti podatke.
 \chapter{Metodologija meritev}
 \label{pog:metodologija}
 
@@ -51,7 +50,7 @@ pomnilnik in sinhronizacijo. Predprocesiranje (branje, letterbox) in dekodiranje
 izključena. Vsa okolja dobijo bitno enak vhodni tenzor (izhod predprocesiranja pogona \lithium{} za isto sliko).
 
 Zakaj je to pomembno: prvi tekač za TensorRT je izvajal samo mrežo na medpomnilniku, napolnjenem enkrat, brez prenosa, brez aktivacije in
-brez izhoda. Ko smo obseg izenačili, se je število TensorRT spremenilo za 7\,\%, \lithium{} pa za 2\,\%, ter iz »neodločeno«
+izhoda. Ko smo obseg izenačili, se je število TensorRT spremenilo za 7\,\%, \lithium{} pa za 2\,\%, ter iz »neodločeno«
 nastal »\lithium{} je za 6\,\% hitrejši«; ko je tudi TensorRT dobil grafe CUDA, se je rezultat obrnil (TensorRT za 2\,\%
 hitrejši). Rezultati so torej odvisni od definicije enote dela, zato jo moramo navesti.
 
@@ -125,6 +124,6 @@ upravljanim pomnilnikom (razdelek~\ref{sec:pomnilnik}).
   \item Seji sta v istem zagonu naprave, temperatura okolice ni zabeležena.
   \item Načrti TensorRT INT8 so neumerjeni (le hitrost); INT8 pogona \lithium{} uporablja merila po tenzorju.
   \item Različici TensorRT in Darknet sta tisti, ki ju dobavlja JetPack 6; novejša bi lahko dala drugačen rezultat.
-  \item Samodejno uglaševanje CUTLASS povzroči večji raztros pri korakih 10--12 (do 5\,\%).
+  \item Samodejno uglaševanje CUTLASS povzroči večjo deviacijo pri korakih 10--12 (do 5\,\%).
   \item Absolutna natančnost je nižja od objavljene.
 \end{enumerate}
