@@ -1,6 +1,7 @@
 \chapter{Ponovitev meritev}
 \label{pril:ponovitev}
-Izvorna koda in skripte so v repozitoriju dela \preveri{vstavite povezavo na repozitorij in zavezo}. Gradnja na napravi:
+Izvorna koda in skripte so v repozitoriju \url{https://github.com/Chiff0/lithium-yolo}. Zaveze posameznih korakov lestvice so
+naštete v datoteki \texttt{bench/ladder/steps.tsv}; končni korak~16 je zaveza \texttt{6a05cf6}. Gradnja na napravi:
 \texttt{bench/jetson\_build.sh}. Lestvica: \texttt{bench/ladder/build.sh}, \texttt{bench/ladder/run.sh},
 \texttt{bench/ladder/finish.sh}. Načini napajanja: \texttt{bench/run\_modes.sh}. Mirovna poraba: \texttt{bench/floor/run.sh}.
 Profiliranje: \texttt{bench/profile.sh}. Test pravilnosti: \texttt{test\_reference}. Tabele v poglavju~\ref{pog:rezultati}
@@ -8,4 +9,8 @@ ustvari \texttt{bench/stats.py}.
 
 \chapter{Podrobni rezultati}
 \label{pril:rezultati}
-\preveri{vstavite celotne tabele vseh meritev (vse omejitve hitrosti, vse tirnice, standardni odkloni), ki bi v glavnem besedilu motile}
+Tabeli~\ref{tab:priloga-15w} in \ref{tab:priloga-maxn} vsebujeta meritve vseh izvajalnih okolij pri omejitvah 15, 30 in
+\SI{60}{\slika\per\second} ter brez omejitve, z vsemi tremi merjenimi tirnicami. Posamezne ponovitve in časovni poteki so v
+repozitoriju v mapi \texttt{bench/results/modes-final}.
+\input{tabele/priloga_15W}
+\input{tabele/priloga_MAXN}

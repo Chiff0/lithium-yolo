@@ -21,8 +21,8 @@ pa nismo beležili.
     GPE & Ampere, 8 SM, zmogljivost 8.7; v načinu 15\,W omejena na \SI{612}{\mega\hertz} \\
     operacijski sistem & L4T R36.4.2 (JetPack 6), Ubuntu 22.04 \\
     CUDA, cuDNN, TensorRT & 12.6, 9.3.0.75, 10.3.0.30 \\
-    CUTLASS & zaveza \texttt{0b55a2f} (različica 4.x) \\
-    Darknet & Hank.ai, zaveza \texttt{f684e1d7} \\
+    CUTLASS & zaveza \texttt{0b55a2f} (različica 4.8.0) \\
+    Darknet & različica Hank.ai \cite{darknethankai}, zaveza \texttt{f684e1d7} \\
     prevajalnik & g++ 12.3.0, C++23, \texttt{-O3}, CMake Release \\
     načini napajanja & 7\,W, 15\,W (privzet), MAXN (\texttt{nvpmodel}) \\
     \bottomrule
@@ -55,9 +55,9 @@ nastal »\lithium{} je za 6\,\% hitrejši«; ko je tudi TensorRT dobil grafe CUD
 hitrejši). Rezultati so torej odvisni od definicije enote dela, zato jo moramo navesti.
 
 \section{Merjenje moči}
-Moč merimo s senzorjem INA3221 na nosilni plošči prek Linuxovega vmesnika hwmon: napetost in tok sta prebrana na treh
-tirnicah, moč pa je njun produkt. Za vse glavne številke uporabljamo vhodno tirnico \texttt{VDD\_IN}, torej porabo celotne plošče,
-vključno z ventilatorjem. Vzorčimo s \SI{50}{\hertz} v ločeni niti, skupaj s frekvenco in obremenitvijo GPE.
+Moč merimo s senzorjem INA3221 na modulu prek Linuxovega vmesnika hwmon: napetost in tok sta prebrana na treh
+tirnicah, moč pa je njun produkt. Za vse glavne številke uporabljamo vhodno tirnico \texttt{VDD\_IN}, torej skupno porabo
+modula \cite{jetsonpower}, ne pa porabe celotnega razvojnega kompleta. Vzorčimo s \SI{50}{\hertz} v ločeni niti, skupaj s frekvenco in obremenitvijo GPE.
 
 Vsak merjeni primer teče takole: zaženemo tekač, počakamo na njegovo prvo poročilo (ogrevanje 20 slik, vključno z uglaševanjem
 in zajemom grafa), \SI{5}{\second} umiritve, \SI{15}{\second} merilnega okna, nato \SI{3}{\second} ohlajanja. Statistika uporablja le
@@ -107,7 +107,7 @@ Pythonu ocenjuje \lithium{} in TensorRT; Darknet ocenimo iz njegovih lastnih zaz
 
 Samo oceno smo preverili: pri istem vhodnem tenzorju se Darknet, TensorRT in \lithium{} ujemajo na 0,04 točke AP50, sintetična
 zaznava se dekodira na piksel natančno, zamenjava obeh mask sider pa AP50 zmanjša na 0,01\,\%. Znana težava: absolutni
-AP50 znaša 19,4\,\%, ne približno 33\,\%, kolikor je objavljeno za YOLOv3-tiny; isto vrednost da Darknet sam z istimi
+AP50 znaša 19,4\,\%, ne približno 33\,\%, kolikor je objavljeno za YOLOv3-tiny na COCO test-dev \cite{darknetyolo}; isto vrednost da Darknet sam z istimi
 datotekami. V cevovodu ničesar ne pojasni razlike, zato je to odprto vprašanje in vsi sklepi so relativne primerjave.
 
 \section{Profiliranje}
@@ -120,10 +120,10 @@ upravljanim pomnilnikom (razdelek~\ref{sec:pomnilnik}).
 \section{Omejitve veljavnosti}
 \begin{enumerate}
   \item En model, ena naprava in ena vhodna slika pri meritvah hitrosti in moči (poraba je od podatkov odvisna le malo); natančnost je ocenjena na 4\,800 slikah.
-  \item Moč je merjena na ravni plošče, vključno z ventilatorjem in vmesniki, ki jih ni mogoče ločiti.
+  \item Moč je merjena na ravni modula (\texttt{VDD\_IN}) in ne zajema porabe celotnega razvojnega kompleta.
   \item Seji sta v istem zagonu naprave, temperatura okolice ni zabeležena.
   \item Načrti TensorRT INT8 so neumerjeni (le hitrost); INT8 pogona \lithium{} uporablja merila po tenzorju.
-  \item Različici TensorRT in Darknet sta tisti, ki ju dobavlja JetPack 6; novejša bi lahko dala drugačen rezultat.
+  \item TensorRT je v različici, ki jo dobavlja JetPack~6, Darknet pa v različici Hank.ai, prevedeni iz izvorne kode (tabela~\ref{tab:oprema}); novejši različici bi lahko dali drugačen rezultat.
   \item Samodejno uglaševanje CUTLASS povzroči večjo deviacijo pri korakih 10--12 (do 5\,\%).
   \item Absolutna natančnost je nižja od objavljene.
 \end{enumerate}

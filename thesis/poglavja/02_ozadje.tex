@@ -67,7 +67,7 @@ mogoče združiti z utežmi konvolucije (razdelek~\ref{sec:optimizacije}).
 Družina YOLO \cite{redmon2016yolo} zaznavanje objektov obravnava kot en sam regresijski problem: ena nevronska mreža iz
 cele slike v enem prehodu napove okvirje \eng{bounding boxes} in razrede objektov. Tretja različica \cite{redmon2018yolov3} napoveduje na več
 ločljivostih in uporablja sidrne okvirje \eng{anchor boxes}. YOLOv3-tiny je pomanjšana različica za šibkejšo strojno
-opremo; v tem delu jo uporabljamo pri vhodu $416\times416$ in na podatkovni zbirki COCO \cite{lin2014coco} z 80 razredi.
+opremo \cite{darknetyolo}; v tem delu jo uporabljamo pri vhodu $416\times416$ in na podatkovni zbirki COCO \cite{lin2014coco} z 80 razredi.
 
 Slika~\ref{fig:yolov3tiny} prikazuje celotno nevronsko mrežo. Sestavlja jo 24 plasti: 13 konvolucijskih, 6 \texttt{maxpool} plasti, 2 \texttt{route} plasti (združevanje ali ponovna uporaba izhodov prejšnjih plasti), 
 ena \texttt{upsample} plast (povečanje prostorske ločljivosti) in 2 \texttt{yolo} plasti. 
@@ -126,7 +126,7 @@ Posebnost je konstantni pomnilnik: ko vse niti snopa berejo isti naslov, se vred
 pri utežeh prve plasti (razdelek~\ref{sec:optimizacije}).
 
 Globalni pomnilnik se bere v odsekih po \SI{32}{B}. Kadar snop 32 niti bere zaporedne naslove, se zahteve združijo v nekaj
-odsekov \eng{coalescing}; kadar naslovi ležijo narazen, se prebere veliko več bajtov, kot jih nit potrebuje.
+odsekov \eng{coalescing} \cite{cudabestpractices}; kadar naslovi ležijo narazen, se prebere veliko več bajtov, kot jih nit potrebuje.
 Za oceno, ali je jedro omejeno s pomnilnikom ali z računanjem, se uporablja model strehe \eng{roofline}
 \cite{williams2009roofline}. Aritmetična intenzivnost jedra je število operacij na bajt, prenesen iz pomnilnika; če je
 nižja od razmerja med računsko zmogljivostjo in pasovno širino pomnilnika, je jedro omejeno s pomnilnikom in njegov čas
@@ -137,7 +137,7 @@ s pomnilnikom, zato se jih izplača zlivati z drugimi (razdelek~\ref{sec:optimiz
 Na novejših GPE so poleg običajnih enot za računanje v plavajoči vejici tudi tenzorska jedra \eng{tensor cores}, ki izvedejo
 množenje majhnih matrik z enim ukazom. Pri arhitekturi Ampere ukaz MMA za FP16 množi ploščice
 $16\times8\times16$, za INT8 pa $16\times8\times32$. Vhoda sta manjše natančnosti, vsota pa se zbira v višji natančnosti
-(FP32 pri FP16, INT32 pri INT8), da se napaka ne kopiči \cite{micikevicius2018mixed}. Format TF32 ima obseg kot FP32 in
+(FP32 pri FP16, INT32 pri INT8), da se napaka ne kopiči \cite{micikevicius2018mixed,jacob2018quantization}. Format TF32 ima obseg kot FP32 in
 mantiso kot FP16, kar omogoča uporabo tenzorskih jeder za podatke, shranjene kot FP32.
 
 \subsection{Zagon jeder, tokovi in grafi CUDA}
@@ -150,7 +150,9 @@ nato pa se z enim klicem ponovno predvaja.
 \section{Platforma Jetson Orin Nano}
 Jetson Orin Nano (različica Super, 8\,GB) je vgrajen sistem na čipu \eng{system on chip}. Vsebuje šest jeder CPE
 Cortex-A78AE, GPE arhitekture Ampere z 8 SM (zmogljivost računanja 8.7, \texttt{sm\_87}) z 1024 CUDA jedri ter 32 tenzorskimi jedri in skupni pomnilnik
-8GB 128-bit LPDDR5 (102 GB/s), ki si ga delita CPE in GPE \cite{jetsonorin}. 
+8GB 128-bit LPDDR5, ki si ga delita CPE in GPE \cite{jetsonorin}. Največja pasovna širina pomnilnika 102 GB/s velja v načinu
+\texttt{MAXN} (frekvenca pomnilnika \SI{3199}{\mega\hertz}); v načinu \SI{15}{\watt} je frekvenca omejena na \SI{2133}{\mega\hertz}
+\cite{jetsonpower}, kar ustreza približno 68 GB/s.
 Ker je DRAM skupen, ni ločenega prenosa med gostiteljem in napravo kot pri namiznih karticah, kar upravljani pomnilnik
 (\texttt{cudaMallocManaged}) naredi na videz zelo ugoden. Pokazali bomo, da je to zavajajoče
 (razdelek~\ref{sec:pomnilnik}): naprava poroča \texttt{concurrentManagedAccess = 0}, kar pomeni, da CPE in GPE ne smeta
@@ -159,16 +161,17 @@ hkrati dostopati do upravljanega pomnilnika, kar se je izkazalo kot veliki probl
 Naprava ima več načinov napajanja, ki jih nastavimo z orodjem \texttt{nvpmodel}: \SI{7}{\watt}, \SI{15}{\watt}
 in \texttt{MAXN}, ki se razlikujejo po številu aktivnih jeder in najvišjih frekvencah. V načinu \SI{15}{\watt}, v katerem
 poteka večina meritev, je frekvenca GPE omejena na \SI{612}{\mega\hertz}, v načinu MAXN pa je najvišja
-\SI{1020}{\mega\hertz}. Med delovanjem frekvenco in napetost dinamično prilagaja regulator (DVFS \eng{dynamic voltage and frequency scaling}):
+\SI{1020}{\mega\hertz} \cite{jetsonpower}. Med delovanjem frekvenco in napetost dinamično prilagaja regulator (DVFS \eng{dynamic voltage and frequency scaling}):
 pri majhni obremenitvi GPE preide na nizke frekvence, kar vpliva na porabo (razdelek~\ref{sec:energija}).
-Moč merimo z vezjem INA3221 na nosilni plošči, ki meri napetost in tok na treh tirnicah:
-\texttt{VDD\_IN} (celotni vhod plošče), \texttt{VDD\_CPU\_GPU\_CV} in \texttt{VDD\_SOC}
-\cite{jetsonorin}.
+Moč merimo z vezjem INA3221 na modulu, ki meri napetost in tok na treh tirnicah:
+\texttt{VDD\_IN} (skupna poraba modula), \texttt{VDD\_CPU\_GPU\_CV} in \texttt{VDD\_SOC}
+\cite{jetsonpower}.
 
 \section{Izvajalna okolja za sklepanje}
 \subsection{Darknet in cuDNN}
 Darknet \cite{darknet} je ogrodje za nevronske mreže v jeziku C, ki ga je napisal avtor modelov YOLO; model YOLOv3-tiny,
-ki ga uporabljamo, je izvorno izdelan prav v njem. Uporabljamo vzdrževano različico podjetja Hank.ai \cite{darknethankai}.
+ki ga uporabljamo, je izvorno izdelan prav v njem. Uporabljamo novejšo različico, ki jo vzdržuje
+Stéphane Charette, njen razvoj pa je sponzoriralo podjetje Hank.ai \cite{darknethankai}.
 Konvolucije izvaja s knjižnico cuDNN \cite{chetlur2014cudnn}, ki vsebuje zelo optimizirana jedra za primitive globokega
 učenja. Gre za splošno ogrodje za učenje in sklepanje ter eno bolj popularnih odprto kodnih \eng{open source} projektov. 
 
@@ -180,15 +183,16 @@ napravah NVIDIA, zato je naša glavna primerjava.
 
 \subsection{CUTLASS}
 \label{sec:cutlass}
-CUTLASS \cite{cutlass} je zbirka predlog jezika C++ in Python za GEMM in konvolucije, ki izpostavlja gradnike, iz katerih so
-sestavljena jedra knjižnice cuBLAS. Računanje razdeli hierarhično: ploščica na ravni bloka niti, ploščica na ravni snopa
+CUTLASS \cite{cutlass} je zbirka predlog jezika C++ in Python za GEMM in konvolucije, ki izpostavlja gradnike za
+hierarhično razdelitev računanja in prenos podatkov, podobne tistim v knjižnicah cuBLAS in cuDNN. Računanje razdeli hierarhično: ploščica na ravni bloka niti, ploščica na ravni snopa
 in ukaz na ravni tenzorskega jedra. Preko \emph{cevovoda} \eng{stages} nalaganje naslednje ploščice iz globalnega pomnilnika
 prekrije z računanjem trenutne. Pomemben del je epilog \eng{epilogue}: operacije, ki se izvedejo na rezultatu, preden se
 zapiše v pomnilnik (pristranskost, aktivacija, ponovna kvantizacija). Z njim lahko več operacij zlijemo v isto jedro.
 
 \subsection{Prevajalniki za globoko učenje}
-Posebno vrsto sistemov predstavljajo prevajalniki, ki jedra ustvarijo samodejno za dani model in napravo, na primer TVM
-\cite{chen2018tvm} in Triton \cite{tillet2019triton}. Zlivanje jeder za zmanjšanje prometa s pomnilnikom je ključna
+Posebno vrsto sistemov predstavljajo prevajalniki za globoko učenje. TVM \cite{chen2018tvm} jedra ustvari samodejno za dani
+model in napravo, Triton \cite{tillet2019triton} pa je jezik s prevajalnikom: programer jedro opiše na ravni ploščic,
+prevajalnik pa iz opisa ustvari učinkovito kodo za GPE. Zlivanje jeder za zmanjšanje prometa s pomnilnikom je ključna
 zamisel tudi pri metodi FlashAttention \cite{dao2022flashattention}. Pogon \lithium{} je z njimi primerljiv po zamisli,
 vendar je jedra napisal ročno za en sam model.
 
@@ -196,13 +200,13 @@ vendar je jedra napisal ročno za en sam model.
 \label{sec:energija}
 Moč $P$ (vati) je hitrost porabe energije, energija na sliko pa je $E = P/f$, kjer je $f$ hitrost obdelave. Pogon, ki je dvakrat
 hitrejši, ni nujno dvakrat varčnejši: če poraba narašča s hitrostjo, ostane energija na sliko podobna. Naprava zaradi
-preostanka vezij porabi tudi v mirovanju (mirovna poraba \eng{idle floor}, $P_\text{idle}$); na izbrani plošči je to okoli
+preostanka vezij porabi tudi v mirovanju (mirovna poraba \eng{idle floor}, $P_\text{idle}$); pri izbranem modulu je to okoli
 \SI{4.9}{\watt}, kar je dosti več kot poraba obdelave pri \SI{30}{\slika\per\second}. Zato uvedemo mejno energijo na sliko
 $E_\text{m} = (P - P_\text{idle})/f$, ki pripiše pogonu le tisto, česar mirovanje ne bi porabilo.
 
 Pri nizkih hitrostih je smiselno ločiti dve strategiji. Pri \emph{race-to-idle} pogon sliko obdela čim hitreje in nato
 počaka v mirovanju. Pri enakomernem tempu \eng{pacing} regulator frekvenco GPE zniža, tako da obdelava traja skoraj do
-naslednje slike. Katera porabi manj, je odvisno od razmerja med dinamično in statično porabo ter od delovanja regulatorja.
+naslednje slike. Učinek spreminjanja frekvence in napetosti na porabo je odvisen od arhitekture GPE in od programa \cite{mei2017dvfs}. Katera porabi manj, je odvisno od razmerja med dinamično in statično porabo ter od delovanja regulatorja.
 
 \section{Kvantizacija}
 \label{sec:kvantizacija}
@@ -214,7 +218,31 @@ Pri simetrični linearni kvantizaciji vrednost $x$ preslikamo v
 kjer je $s$ merilo \eng{scale}, ki ga določimo iz obsega vrednosti. Konvolucijo izvedemo na celih številih z
 akumulacijo v INT32: za vhod z merilom $s_x$ in uteži z merilom $s_w$ je akumulator $a$ enak realnemu rezultatu, deljenemu
 z $s_x s_w$. Izhod z merilom $s_y$ dobimo s ponovno kvantizacijo \eng{requantization}
-$q_y = \operatorname{clamp}(\operatorname{round}(\alpha\, a + b/s_y))$ z $\alpha = s_x s_w / s_y$ \cite{jacob2018quantization}.
+$q_y = \operatorname{clamp}(\operatorname{round}(\alpha\, a + b/s_y))$ z $\alpha = s_x s_w / s_y$ \cite{jacob2018quantization,nagel2021white}.
 Merila aktivacij ocenimo z umerjanjem \eng{calibration}: model poženemo na vzorcu podatkov in iz opazovanih vrednosti
-izberemo omejitev (na primer visok percentil, ki prezre osamelce). Merila so lahko skupna za celoten tenzor ali za vsak
+izberemo omejitev (na primer visok percentil, ki prezre osamelce \cite{wu2020integer}). Merila so lahko skupna za celoten tenzor ali za vsak
 izhodni kanal posebej; slednje je natančnejše, a zahtevnejše \cite{krishnamoorthi2018,nagel2021white}.
+
+\section{Sorodna dela}
+\label{sec:sorodna-dela}
+\subsection{Zaznavanje objektov na robnih napravah}
+Alqahtani in sod.~\cite{alqahtani2024} primerjajo modele YOLOv8, EfficientDet Lite in SSD na napravah Raspberry Pi (tudi s
+pospeševalniki), Jetson Nano in Jetson Orin Nano po natančnosti, času sklepanja in porabi energije. Orin Nano je pri večini družin
+modelov najugodnejši kompromis. Rey in sod.~\cite{rey2025} za uporabo na brezpilotnih letalnikih ovrednotijo YOLOv8n in YOLOv8s na
+napravah Jetson Orin Nano, Jetson Orin NX in Raspberry Pi~5, vključno z vplivom kvantizacije po učenju. Obe deli primerjata modele in
+naprave. V tem delu sta model in naprava izbrana vnaprej, primerjamo pa izvajalna okolja in prispevek posameznih optimizacij.
+
+\subsection{Poraba energije in načini napajanja}
+Dutt in sod.~\cite{dutt2023} na napravah Jetson Nano in Jetson Xavier NX merijo vpliv frekvenc CPE in GPE na energijo sklepanja pri
+šestih modelih, med njimi YOLOv4-tiny. Z izbiro frekvenc prihranijo do 19\,\% energije v primerjavi s privzetim regulatorjem. Prashanthi
+in sod.~\cite{prashanthi2025pagoda} za Jetson AGX Orin razvijejo model strehe za čas in energijo ter pokažejo, da način MAXN ni
+energijsko najučinkovitejši. Pri neomejeni hitrosti to velja tudi za \lithium{} FP16 (razdelek~\ref{sec:nacini}), ne pa za \lithium{} INT8, ki v načinu MAXN
+porabi nekoliko manj energije na sliko kot pri 15\,W (priloga~\ref{pril:rezultati}). Omenjeni deli
+spreminjata nastavitve naprave pri danem programu, mi pa spreminjamo program, frekvenco pa prepustimo regulatorju.
+
+\subsection{Pomnilnik na napravah s skupnim DRAM}
+Našemu delu je najbližja raziskava Batenija in sod.~\cite{bateni2020}, ki na platformah Jetson TX2, Drive PX2 in Jetson AGX Xavier
+primerja napravni, upravljani in pripeti pomnilnik. Ugotovijo, da nobena izbira ni najboljša za vse programe in da ima upravljani
+pomnilnik dodaten strošek ob vsakem zagonu jedra, ki posebej prizadene programe z veliko zagoni, med njimi YOLO. V
+razdelku~\ref{sec:pomnilnik} podoben pojav izmerimo na novejši napravi Jetson Orin Nano in pokažemo, koliko prispeva k hitrosti
+celotnega pogona.

@@ -55,7 +55,7 @@
 
 % Zahvala (opcijsko):
 \newcommand{\tzahvala}
-{TODO: zahvala.}
+{Zahvaljujem se mentorju prof.~dr.~Danijelu Skočaju in somentorju Jonu Muhoviču za vodenje in pomoč pri izdelavi diplomske naloge.}
 
 % Posvetilo (opcijsko):
 \newcommand{\tposvetilo}
@@ -98,10 +98,10 @@
 
 % Osnutek: številke preverite po končnih meritvah (merjeno v načinu 15W).
 \newcommand{\tpovzetek}
-{V delu predstavimo pogon za sklepanje \lithium, ki smo ga od začetka razvili v jezikih C++ in CUDA za zaznavanje objektov z modelom YOLOv3-tiny na napravi Jetson Orin Nano. Cilj je čim manjša poraba energije. Optimizacije uvajamo korak za korakom in po vsakem izmerimo hitrost in moč plošče: od prve različice na grafični procesni enoti (43 sl/s) do končne (418 sl/s, 9,7-krat hitreje). Pri 30 sl/s pogon porabi le 0,43 W več kot naprava v mirovanju, TensorRT 0,51 W, Darknet pa 1,72 W. Prepustnost je za 2 \% nižja od TensorRT z grafi CUDA in za 6 \% višja brez njih, energija na sliko pri največji hitrosti pa je za 6 \% nižja. Največji posamezni prispevek ni algoritemski, temveč prehod z upravljanega na napravni pomnilnik. Kvantizacija INT8 pospeši sklepanje za 35 \%, natančnost mAP@0,5 pa se zmanjša za 0,6 točke. Preučimo še možnosti za zmanjšanje mirovne porabe naprave.}
+{V delu predstavimo pogon za sklepanje \lithium, ki smo ga od začetka razvili v jezikih C++ in CUDA za zaznavanje objektov z modelom YOLOv3-tiny na napravi Jetson Orin Nano. Cilj je čim manjša poraba energije. Optimizacije uvajamo korak za korakom in po vsakem izmerimo hitrost in moč modula: od prve različice na grafični procesni enoti (43 sl/s) do končne (418 sl/s, 9,7-krat hitreje). Pri 30 sl/s pogon porabi le 0,43 W več kot naprava v mirovanju, TensorRT 0,51 W, Darknet pa 1,72 W. Prepustnost je za 2 \% nižja od TensorRT z grafi CUDA in za 6 \% višja brez njih, energija na sliko pri največji hitrosti pa je za 6 \% nižja. Največji posamezni prispevek ni algoritemski, temveč prehod z upravljanega na napravni pomnilnik. Kvantizacija INT8 pospeši sklepanje za 35 \%, natančnost mAP@0,5 pa se zmanjša za 0,6 točke. Preučimo še možnosti za zmanjšanje mirovne porabe naprave.}
 
 \newcommand{\tabstract}
-{We present \lithium, an inference engine written from scratch in C++ and CUDA for object detection with YOLOv3-tiny on the Jetson Orin Nano, with energy consumption as the main goal. We introduce the optimisations step by step and measure speed and board power after each one: from the first GPU version (43 fps) to the final one (418 fps, 9.7 times faster). At 30 fps the engine draws only 0.43 W above the idle board, against 0.51 W for TensorRT and 1.72 W for Darknet. Throughput is 2\,\% below TensorRT with CUDA graphs and 6\,\% above it without them, and the energy per frame at full speed is 6\,\% lower. The largest single gain was not algorithmic but the move from managed to device memory. INT8 quantisation speeds up inference by 35\,\% at a cost of 0.6 points of mAP@0.5. We also examine ways to lower the idle power of the device.}
+{We present \lithium, an inference engine written from scratch in C++ and CUDA for object detection with YOLOv3-tiny on the Jetson Orin Nano, with energy consumption as the main goal. We introduce the optimisations step by step and measure speed and module power after each one: from the first GPU version (43 fps) to the final one (418 fps, 9.7 times faster). At 30 fps the engine draws only 0.43 W above the idle power of the module, against 0.51 W for TensorRT and 1.72 W for Darknet. Throughput is 2\,\% below TensorRT with CUDA graphs and 6\,\% above it without them, and the energy per frame at full speed is 6\,\% lower. The largest single gain was not algorithmic but the move from managed to device memory. INT8 quantisation speeds up inference by 35\,\% at a cost of 0.6 points of mAP@0.5. We also examine ways to lower the idle power of the device.}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %  VKLJUČITEV NUJNIH ELEMENTOV 2/2

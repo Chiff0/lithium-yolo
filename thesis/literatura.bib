@@ -1,5 +1,4 @@
-% Viri, citirani v skeletu. Vnosi z note = {PREVERI ...} pred oddajo preverite
-% (letnica, strani, URL, datum dostopa). Spletnim virom dodajte urldate (datum dostopa).
+% Viri, citirani v nalogi. Pri spletnih virih je urldate datum dostopa.
 
 @inproceedings{redmon2016yolo,
   author    = {Redmon, Joseph and Divvala, Santosh and Girshick, Ross and Farhadi, Ali},
@@ -40,7 +39,9 @@
   title     = {High Performance Convolutional Neural Networks for Document Processing},
   booktitle = {Tenth International Workshop on Frontiers in Handwriting Recognition},
   year      = {2006},
-  note      = {PREVERI: strani in založnik (Suvisoft)}
+  publisher = {Suvisoft},
+  address   = {La Baule, Francija},
+  url       = {https://inria.hal.science/inria-00112631}
 }
 
 @misc{chetlur2014cudnn,
@@ -97,6 +98,14 @@
   eprinttype = {arXiv}
 }
 
+@misc{wu2020integer,
+  author     = {Wu, Hao and Judd, Patrick and Zhang, Xiaojie and Isaev, Mikhail and Micikevicius, Paulius},
+  title      = {Integer Quantization for Deep Learning Inference: Principles and Empirical Evaluation},
+  year       = {2020},
+  eprint     = {2004.09602},
+  eprinttype = {arXiv}
+}
+
 @inproceedings{chen2018tvm,
   author    = {Chen, Tianqi and Moreau, Thierry and Jiang, Ziheng and Zheng, Lianmin and Yan, Eddie
                and Shen, Haichen and Cowan, Meghan and Wang, Leyuan and Hu, Yuwei and Ceze, Luis
@@ -123,7 +132,79 @@
   year      = {2022}
 }
 
+% ------------------------------------------------------------ sorodna dela
+
+@misc{alqahtani2024,
+  author     = {Alqahtani, Daghash K. and Cheema, Muhammad Aamir and Rodriguez, Maria A. and Toosi, Adel N.},
+  title      = {A Comprehensive Evaluation of Deep Learning Object Detection Models on Heterogeneous Edge Devices},
+  year       = {2024},
+  eprint     = {2409.16808},
+  eprinttype = {arXiv}
+}
+
+@article{rey2025,
+  author  = {Rey, Lucas and Bernardos, Ana M. and Dobrzycki, Andrzej D. and Carramiñana, David and Bergesio, Luca
+             and Besada, Juan A. and Casar, José Ramón},
+  title   = {A Performance Analysis of You Only Look Once Models for Deployment on Constrained Computational Edge Devices
+             in Drone Applications},
+  journal = {Electronics},
+  year    = {2025},
+  volume  = {14},
+  number  = {3},
+  pages   = {638},
+  doi     = {10.3390/electronics14030638}
+}
+
+@inproceedings{dutt2023,
+  author    = {Dutt, Anurag and Rachuri, Sri Pramodh and Lobo, Ashley and Shaik, Nazeer and Gandhi, Anshul and Liu, Zhenhua},
+  title     = {Evaluating the Energy Impact of Device Parameters for {DNN} Inference on Edge},
+  booktitle = {Proceedings of the 14th International Green and Sustainable Computing Conference},
+  year      = {2023},
+  pages     = {52--55},
+  publisher = {ACM},
+  doi       = {10.1145/3634769.3634809}
+}
+
+@misc{prashanthi2025pagoda,
+  author     = {{Prashanthi S. K.} and Sahoo, Kunal Kumar and Saikia, Amartya Ranjan and Gupta, Pranav
+                and Joshi, Atharva Vinay and Pansari, Priyanshu and Simmhan, Yogesh},
+  title      = {Pagoda: An Energy and Time Roofline Study for {DNN} Workloads on Edge Accelerators},
+  year       = {2025},
+  eprint     = {2509.20189},
+  eprinttype = {arXiv}
+}
+
+@article{mei2017dvfs,
+  author  = {Mei, Xinxin and Wang, Qiang and Chu, Xiaowen},
+  title   = {A Survey and Measurement Study of {GPU} {DVFS} on Energy Conservation},
+  journal = {Digital Communications and Networks},
+  year    = {2017},
+  volume  = {3},
+  number  = {2},
+  pages   = {89--100},
+  doi     = {10.1016/j.dcan.2016.10.001}
+}
+
+@inproceedings{bateni2020,
+  author    = {Bateni, Soroush and Wang, Zhendong and Zhu, Yuankun and Hu, Yang and Liu, Cong},
+  title     = {Co-Optimizing Performance and Memory Footprint Via Integrated {CPU/GPU} Memory Management, an Implementation on
+               Autonomous Driving Platform},
+  booktitle = {2020 IEEE Real-Time and Embedded Technology and Applications Symposium (RTAS)},
+  year      = {2020},
+  pages     = {310--323},
+  publisher = {IEEE},
+  doi       = {10.1109/RTAS48715.2020.00007}
+}
+
 % ------------------------------------------------------------ programska oprema in dokumentacija
+
+@online{nvidiasuper,
+  author  = {{NVIDIA}},
+  title   = {{NVIDIA Jetson Orin Nano} Developer Kit Gets a ``{Super}'' Boost},
+  date    = {2024-12-17},
+  url     = {https://developer.nvidia.com/blog/nvidia-jetson-orin-nano-developer-kit-gets-a-super-boost/},
+  urldate = {2026-12-24}
+}
 
 @online{darknet,
   author  = {Redmon, Joseph},
@@ -133,42 +214,63 @@
   urldate = {2026-12-15}
 }
 
+@online{darknetyolo,
+  author  = {Redmon, Joseph},
+  title   = {{YOLO}: Real-Time Object Detection},
+  url     = {https://pjreddie.com/darknet/yolo/},
+  urldate = {2026-12-24}
+}
+
 @online{darknethankai,
-  author  = {{Hank.ai}},
+  author  = {Charette, Stéphane},
   title   = {Darknet/{YOLO}},
-  url     = {https://github.com/hank-ai/darknet},
-  urldate = {2026-12-15},
-  note    = {PREVERI: uporabljena različica oziroma zaveza}
+  url     = {https://codeberg.org/CCodeRun/darknet},
+  urldate = {2026-12-24},
+  note    = {Uporabljena zaveza \texttt{f684e1d7}}
 }
 
 @online{cutlass,
   author  = {{NVIDIA}},
-  title   = {{CUTLASS}: {CUDA} Templates for Linear Algebra Subroutines},
+  title   = {{CUTLASS}: {CUDA} Templates and {Python} {DSLs} for High-Performance Linear Algebra},
   url     = {https://github.com/NVIDIA/cutlass},
-  urldate = {2026-12-15},
-  note    = {PREVERI: različica 4.x, ki je bila uporabljena}
+  urldate = {2026-12-24},
+  note    = {Uporabljena različica 4.8.0, zaveza \texttt{0b55a2f}}
 }
 
 @online{tensorrt,
   author  = {{NVIDIA}},
-  title   = {{NVIDIA TensorRT} Developer Guide},
-  url     = {https://docs.nvidia.com/deeplearning/tensorrt/},
-  urldate = {2026-12-15},
-  note    = {PREVERI: različica 10.3}
+  title   = {How {TensorRT} Works},
+  url     = {https://docs.nvidia.com/deeplearning/tensorrt/latest/architecture/how-trt-works.html},
+  urldate = {2026-12-24},
+  note    = {Dokumentacija najnovejše različice; pri meritvah uporabljena različica 10.3}
 }
 
 @online{cudaguide,
   author  = {{NVIDIA}},
   title   = {{CUDA} {C++} Programming Guide},
-  url     = {https://docs.nvidia.com/cuda/cuda-c-programming-guide/},
-  urldate = {2026-12-15},
-  note    = {PREVERI: različica 12.6}
+  url     = {https://docs.nvidia.com/cuda/archive/12.6.1/cuda-c-programming-guide/index.html},
+  urldate = {2026-12-24},
+  note    = {Različica 12.6.1}
+}
+
+@online{cudabestpractices,
+  author  = {{NVIDIA}},
+  title   = {{CUDA} {C++} Best Practices Guide},
+  url     = {https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html},
+  urldate = {2026-12-24}
 }
 
 @online{jetsonorin,
   author  = {{NVIDIA}},
-  title   = {{Jetson Orin Nano} Series Data Sheet},
-  url     = {https://developer.nvidia.com/embedded/jetson-orin-nano},
-  urldate = {2026-12-15},
-  note    = {PREVERI: točen naslov in URL podatkovnega lista ter dokumentacija nvpmodel}
+  title   = {{Jetson Orin Nano Super} Developer Kit},
+  url     = {https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-orin/nano-super-developer-kit/},
+  urldate = {2026-12-24}
+}
+
+@online{jetsonpower,
+  author  = {{NVIDIA}},
+  title   = {{Jetson Linux} Developer Guide: {Jetson Orin Nano} Series, {Jetson Orin NX} Series and {Jetson AGX Orin} Series},
+  url     = {https://docs.nvidia.com/jetson/archives/r36.4/DeveloperGuide/SD/PlatformPowerAndPerformance/JetsonOrinNanoSeriesJetsonOrinNxSeriesAndJetsonAgxOrinSeries.html},
+  urldate = {2026-12-24},
+  note    = {Različica r36.4; načini napajanja in merjenje moči}
 }

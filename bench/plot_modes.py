@@ -86,7 +86,7 @@ def fig_power_vs_fps(modes, outdir):
             if ll not in labels:
                 handles.append(hh)
                 labels.append(ll)
-    fig.suptitle("Moč plošče glede na hitrost, po načinih napajanja "
+    fig.suptitle("Moč modula glede na hitrost, po načinih napajanja "
                  "(točke pri omejitvah 15, 30, 60 sl/s in brez omejitve; polna črta FP16, črtkana FP32)"
                  if lang.SL else
                  "Board power against frame rate, per power mode "
@@ -128,7 +128,7 @@ def fig_power_at_30(modes, outdir):
         ax.tick_params(axis="y", length=0)
     axes[0][0].set_yticks(y)
     axes[0][0].set_yticklabels([e["label"] for e in order])
-    fig.suptitle("Moč plošče pri 30 sl/s, po načinih napajanja (siva = mirovna poraba v tem načinu)"
+    fig.suptitle("Moč modula pri 30 sl/s, po načinih napajanja (siva = mirovna poraba v tem načinu)"
                  if lang.SL else
                  "Board power while holding 30 fps, per power mode (grey = that mode's idle floor)",
                  x=0.01, ha="left", fontsize=10.5, fontweight="bold")

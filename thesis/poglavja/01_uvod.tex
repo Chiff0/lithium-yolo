@@ -44,8 +44,8 @@ Delo prispeva naslednje.
   \item Pogon \lithium{} doseže \SI{418}{\slika\per\second} (9,7-krat hitreje kot prva različica na GPE). Njegova
         prepustnost je za 2\,\% nižja od TensorRT FP16 z grafi CUDA in za 6\,\% višja od TensorRT brez grafov;
         energija na sliko pri največji hitrosti je za 6\,\% nižja kot pri TensorRT z grafi.
-  \item Pri \SI{30}{\slika\per\second} porabi \lithium{} le \SI{0.43}{\watt} nad mirovno porabo plošče, TensorRT
-        \SI{0.51}{\watt} in Darknet \SI{1.72}{\watt}. V celotni porabi plošče je razlika proti TensorRT majhna
+  \item Pri \SI{30}{\slika\per\second} porabi \lithium{} le \SI{0.43}{\watt} nad mirovno porabo modula, TensorRT
+        \SI{0.51}{\watt} in Darknet \SI{1.72}{\watt}. V celotni porabi modula je razlika proti TensorRT majhna
         (okoli 1,5\,\%), ker mirovna poraba (\SI{4.87}{\watt}) prevladuje.
   \item Lestvica 16 optimizacij, pri kateri je prispevek vsake izmerjen posebej, s povprečjem, standardnim odklonom
         in intervalom zaupanja.
@@ -57,10 +57,13 @@ Delo prispeva naslednje.
 
 \section{Uporaba orodij umetne inteligence}
 \label{sec:uporaba-ui}
-Pri delu so bila uporabljena orodja umetne inteligence (Claude, Anthropic, prek okolja Claude Code, december 2026) za:
-(1) razvoj dela izvorne kode, med drugim kvantizacije na INT8 (razdelek~\ref{sec:int8}); (2) pripravo merilnih in statističnih
-skript ter slik; (3) prvi osnutek besedila poglavij, ki ga je orodje pripravilo na podlagi meritev, zapiskov in izvorne kode.
-Merilne skripte je na napravi zaganjalo orodje, meritve pa potekajo na avtorjevi opremi. Avtor je odgovoren za vsebino, številke in sklepe.
+Pri delu je bilo od oktobra do decembra 2026 uporabljeno orodje umetne inteligence (Claude, Anthropic, prek okolja Claude Code).
+Pogon do vključno koraka~13 (napravni pomnilnik; tabela~\ref{tab:lestvica-statistika}), vključno s prehodom na CUTLASS v koraku~9, je avtor razvil
+pretežno sam; orodje je v tem obdobju prilagodilo gradnjo za platformo JetPack~6. Poznejše korake (14--16) in različico INT8
+(razdelek~\ref{sec:int8}) je po avtorjevih navodilih pretežno izdelalo orodje. Orodje je pripravilo tudi merilne in statistične
+skripte, slike ter prvi osnutek besedila poglavij na podlagi meritev, zapiskov in izvorne kode, vključno z razdelkom o sorodnih
+delih (razdelek~\ref{sec:sorodna-dela}).
+Meritve na napravi sta izvajala avtor in orodje, ki je zaganjalo merilne skripte; vse so potekale na avtorjevi opremi. Avtor je odgovoren za vsebino, številke in sklepe.
 
 \section{Struktura dela}
 V poglavju~\ref{pog:ozadje} predstavimo model YOLOv3-tiny, pretvorbo konvolucije v množenje matrik, arhitekturo GPE in

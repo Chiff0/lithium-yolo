@@ -19,10 +19,15 @@ ni odpravljen pomnilniški promet; negativne rezultate smo poročali.
 
 \section{Nadaljnje delo}
 Čeprav so nam rezultati diplomske naloge zadovoljivi, vidimo še veliko prostora za izboljšavo.  Na projektu imamo namen delati še 
-naprej zunaj sklopa diplomske naloge. Na napravi Jetson Orin Nano Super 
-je teortična prepustnost pogona za sklepanje \lithium{} >INSERT TEXT ABOUT POSSIBLE IMPROVEMENTS HERE<.
-Druga možnost nadaljnega dela je raziskovanje drugih modelov, kot so YOLOv5 ali YOLOv7, ki bi lahko prinesli boljše rezultate v smislu natančnosti pri podobni hitrosti.
-Prav tako bi lahko \lithium{} razširili za podporo več platformam ki ne vsebujejo CUDA jeder, kot so razni mikroprocesorji, bolj specifično 
-vidimo potencial pri razvoju učinkovitega pogona za FPGA naprave, kar bi imelo velik vpliv za naprave z bolj omejenimi viri energije ki rabijo veliko prepustnost 
+naprej zunaj sklopa diplomske naloge. Na napravi Jetson Orin Nano Super
+je teoretična prepustnost precej višja od dosežene. NVIDIA za frekvenco GPE \SI{1020}{\mega\hertz} navaja 17~TFLOPS v FP16
+\cite{nvidiasuper}, kar pri \SI{612}{\mega\hertz} ustreza približno 10~TFLOPS. Pri \SI{5.565}{\giga\flop} na sliko bi to pomenilo okoli
+\SI{1800}{\slika\per\second}, \lithium{} FP16 pa doseže slabo četrtino te vrednosti. Meja v praksi ni dosegljiva, ker ne upošteva
+prenosov iz pomnilnika, kaže pa, da prostor za izboljšave ostaja. Smiselni naslednji koraki so hitrejša konvolucijska jedra od
+plasti~2 naprej, kjer je TensorRT deloma hitrejši (razdelek~\ref{sec:primerjava}), shranjevanje izbranih konfiguracij samodejnega
+uglaševanja, da se med zagoni ne spreminjajo, in merila po kanalih pri INT8, ki bi lahko zmanjšala izgubo natančnosti.
+Druga možnost nadaljnjega dela je raziskovanje drugih modelov, kot so YOLOv5 ali YOLOv7, ki bi lahko prinesli boljše rezultate v smislu natančnosti pri podobni hitrosti.
+Prav tako bi lahko \lithium{} razširili za podporo več platformam, ki ne vsebujejo CUDA jeder, kot so razni mikroprocesorji, bolj specifično 
+vidimo potencial pri razvoju učinkovitega pogona za FPGA naprave, kar bi imelo velik vpliv za naprave z bolj omejenimi viri energije, ki rabijo veliko prepustnost 
 kot so vojaški sistemi, droni in podobno.  
  

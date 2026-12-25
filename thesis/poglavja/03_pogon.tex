@@ -2,10 +2,11 @@
 \label{pog:pogon}
 
 Pogon \lithium{} je od začetka napisan v jezikih C++23 in CUDA. Začel je kot
-učbeniška zasnova (im2col in cuBLAS, FP32, eno jedro na operacijo) s \SI{43.1}{\slika\per\second}, končali pa smo pri
-\SI{567}{\slika\per\second} po šestnajstih posamično zapisanih in izmerjenih korakih.
+učbeniška zasnova (im2col in cuBLAS, FP32, eno jedro na operacijo) s \SI{43.1}{\slika\per\second}, po šestnajstih
+posamično zapisanih in izmerjenih korakih pa doseže \SI{418.4}{\slika\per\second}. Ločena različica INT8
+(razdelek~\ref{sec:int8}) doseže \SI{567.0}{\slika\per\second}.
 Dva koraka prispevata največ: implicitni GEMM s knjižnico CUTLASS ($1{,}71\times$) in opustitev upravljanega
-pomnilnika ($1{,}68\times$); preostali so med 2 in 25\,\%. V tem poglavju vsak korak opišemo po vzorcu: problem, sprememba,
+pomnilnika ($1{,}68\times$). Prehod na TF32 prinese $1{,}38\times$, preostali koraki pa največ okoli 25\,\%, pri čemer korak~11 ne prinese ničesar. V tem poglavju vsak korak opišemo po vzorcu: problem, sprememba,
 pojasnitev. Številke z intervali zaupanja so zbrane v poglavju~\ref{pog:rezultati} (tabela~\ref{tab:lestvica-statistika}); tu se
 nanje le sklicujemo.
 
@@ -46,7 +47,7 @@ ocena natančnosti na zbirki COCO (razdelek~\ref{sec:natancnost}).
 \section{Izhodiščna izvedba na GPE}
 Korak~01 lestvice je naivna implementacija. Konvolucijo prevede z jedrom im2col in klicem \texttt{cublasGemmEx} v
 razporeditvi NCHW in FP32; paketna normalizacija, aktivacija, združevanje, \texttt{route}, \texttt{upsample} in YOLO so
-vsaka svoje jedro. Ta različica doseže \SI{43.1}{\slika\per\second}; pri \SI{30}{\slika\per\second} plošča porabi
+vsaka svoje jedro. Ta različica doseže \SI{43.1}{\slika\per\second}; pri \SI{30}{\slika\per\second} modul porabi
 \SI{8.69}{\watt}. Različica na CPE (korak~00) doseže le \SI{0.26}{\slika\per\second} in je v lestvici le za primerjavo.
 
 \section{Optimizacije}
@@ -171,7 +172,9 @@ sinhronizacije so pri obeh enako hitri (okoli \SI{4.4}{\micro\second}).
 Do tedaj so bili vsi tenzorji alocirani z \texttt{cudaMallocManaged}. Na Jetsonu CPE in GPE delita isti DRAM, zato upravljani
 pomnilnik deluje kot naravna izbira, saj ni treba kopirati. Naprava pa poroča \texttt{concurrentManagedAccess = 0}: CPE in
 GPE ne smeta hkrati dostopati do upravljanega pomnilnika. Naše meritve kažejo, da se strošek pojavi pri vsakem zagonu
-jedra po sinhronizaciji; kaj natančno počne gonilnik, ne trdimo, ker ni del meritev.
+jedra po sinhronizaciji; kaj natančno počne gonilnik, ne trdimo, ker ni del meritev. Opažanje pa se
+ujema z ugotovitvami Batenija in sod.~\cite{bateni2020}, ki za starejše platforme Jetson poročajo, da je treba pri upravljanem
+pomnilniku ob zagonu jedra izprazniti predpomnilnik in da to posebej prizadene programe z veliko zagoni, med njimi YOLO.
 
 Rešitev je bila zamenjati pomnilnik. Aktivacije, uteži in delovni prostor so zdaj v napravnem pomnilniku
 (\texttt{device\_resource}, \texttt{cudaMalloc}), vhodna slika v pripetem pomnilniku (\texttt{pinned\_resource},

@@ -132,6 +132,6 @@ Statistics (`bench/stats.py`, standard library only):
 2. Board-level power includes fan and USB/peripherals; not separable.
 3. Both sessions are within one boot and ambient temperature is not recorded (the replication run agrees within 0.7 % fps).
 4. TensorRT INT8 plans are uncalibrated (speed only); lithium INT8 uses per-tensor scales.
-5. TensorRT and Darknet versions are what JetPack 6 ships; a newer TensorRT could differ.
+5. TensorRT is the version JetPack 6 ships; Darknet is the Hank.ai fork built from source. Newer versions could differ.
 6. The CUTLASS autotuner makes steps 10–12 vary from start to start (CV up to 5 %).
 7. The absolute accuracy is below the published figure (§7).
