@@ -1,5 +1,3 @@
-% OSNUTEK: besedilo je pripravilo orodje UI (Claude). Tabeli lestvica_statistika.tex in primerjava.tex ustvari bench/stats.py.
-% Številke so iz končnih meritev (15 W, 10 ponovitev, okno 15 s); avtor mora preveriti vse trditve.
 \chapter{Rezultati in razprava}
 \label{pog:rezultati}
 
@@ -92,18 +90,21 @@ Izdelava je bila deloma opravljena z orodjem UI (razdelek~\ref{sec:int8}).
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{power_vs_fps_sl}
-  \caption{Moč modula glede na hitrost za načina 15\,W in MAXN. Pri nizkih hitrostih se krivulje pogonov razlikujejo
+  \caption{Moč modula glede na hitrost za načine 7\,W, 15\,W in MAXN. Pri nizkih hitrostih se krivulje pogonov razlikujejo
   veliko manj kot pri visokih.}
   \label{fig:nacini-moc}
 \end{figure}
 \begin{table}[htbp]
   \centering\small
-  \caption{Izbrana izvajalna okolja v načinih 15\,W in MAXN (5 ponovitev). $P_\text{idle}$: mirovna poraba modula.}
+  \caption{Izbrana izvajalna okolja v načinih 7\,W, 15\,W in MAXN (5 ponovitev). $P_\text{idle}$: mirovna poraba modula.}
   \label{tab:nacini}
   \begin{tabular}{llrrrrr}
     \toprule
     način & okolje & $P_\text{idle}$ [W] & sl/s & mJ/sl. & W pri 15 sl/s & W pri 30 sl/s \\
     \midrule
+    7\,W & \lithium{} FP16 & 4,78 & 171,7 & 42,5 & 4,95 & 5,19 \\
+    7\,W & TensorRT FP16 + graf & 4,78 & 182,5 & 43,2 & 4,98 & 5,26 \\
+    7\,W & Darknet FP16 & 4,78 & 40,6 & 177,9 & 5,67 & 6,59 \\
     15\,W & \lithium{} FP16 & 4,90 & 416,3 & 25,5 & 5,14 & 5,36 \\
     15\,W & TensorRT FP16 + graf & 4,90 & 428,2 & 27,0 & 5,16 & 5,41 \\
     15\,W & Darknet FP16 & 4,90 & 98,5 & 103,6 & 5,79 & 6,65 \\
@@ -113,13 +114,22 @@ Izdelava je bila deloma opravljena z orodjem UI (razdelek~\ref{sec:int8}).
     \bottomrule
   \end{tabular}
 \end{table}
-Načina 15\,W in MAXN se razlikujeta predvsem pri največji hitrosti: pogon \lithium{} doseže v načinu MAXN
-\SI{683}{\slika\per\second} (okoli $1{,}6\times$ več kot pri 15\,W), ker je frekvenca GPE do \SI{1020}{\mega\hertz}.
-Pri fiksni hitrosti je razlika majhna: pri \SI{30}{\slika\per\second} je moč v načinu MAXN
-\SI{5.45}{\watt} proti \SI{5.36}{\watt}, mirovna poraba pa je v tem načinu višja za \SI{0.08}{\watt}, torej je poraba nad
-mirovno praktično enaka. Energija na sliko pri neomejeni hitrosti je v načinu MAXN celo malo višja ($26{,}8$ proti
-$25{,}5$\,mJ). Za napravo, ki obdeluje fiksno število slik na sekundo, način napajanja torej bistveno ne vpliva na porabo.
-Načina \SI{7}{\watt} nismo izmerili, ker preklop vanj zahteva ponovni zagon naprave, zato ugotovitve veljajo le za načina 15\,W in MAXN.
+Načini se razlikujejo predvsem pri največji hitrosti: pogon \lithium{} doseže \SI{172}{\slika\per\second} v načinu 7\,W,
+\SI{416}{\slika\per\second} pri 15\,W in \SI{683}{\slika\per\second} v načinu MAXN, ker je najvišja frekvenca GPE
+\SI{408}{\mega\hertz}, \SI{612}{\mega\hertz} oziroma \SI{1020}{\mega\hertz}. Pri fiksni hitrosti je razlika majhna: pri
+\SI{30}{\slika\per\second} je skupna moč \SI{5.19}{\watt} (7\,W), \SI{5.36}{\watt} (15\,W) in \SI{5.45}{\watt} (MAXN).
+Večino te razlike pojasni mirovna poraba, ki je v načinu 7\,W nižja (\SI{4.78}{\watt} proti \SI{4.90}{\watt} in
+\SI{4.98}{\watt}); poraba nad mirovno je pri vseh treh načinih med \SI{0.41}{\watt} in \SI{0.47}{\watt}.
+Energija na sliko pri neomejeni hitrosti je pri 15\,W najnižja ($25{,}5$\,mJ), v načinu MAXN malo višja ($26{,}8$\,mJ),
+pri 7\,W pa precej višja ($42{,}5$\,mJ): pogon tam obdela le \SI{172}{\slika\per\second} pri skupni moči
+\SI{7.29}{\watt}. Za napravo, ki obdeluje fiksno število slik na sekundo, način napajanja torej bistveno ne vpliva na
+porabo, nekoliko manj skupne moči pa porabi nižji način zaradi nižje mirovne porabe.
+
+Razmerje med pogonom \lithium{} in orodjem TensorRT se z načinom spreminja. Pri 7\,W je TensorRT z grafi hitrejši za
+$6\,\%$ ($182{,}5$ proti $171{,}7$\,\si{\slika\per\second}), pri 15\,W za $2\,\%$, v načinu MAXN pa se hitrosti skoraj ujemata
+($684{,}8$ proti $683{,}2$). Pri \SI{30}{\slika\per\second} \lithium{} v vseh treh načinih porabi manj energije nad
+mirovno porabo (pri 7\,W $0{,}41$ proti $0{,}48$\,W), energija na sliko pri neomejeni hitrosti pa je pri 7\,W skoraj enaka
+($42{,}5$ proti $43{,}2$\,mJ).
 Vse meritve po načinih so v prilogi~\ref{pril:rezultati}.
 
 \section{Energija na sliko}

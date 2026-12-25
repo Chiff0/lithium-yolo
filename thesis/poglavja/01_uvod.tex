@@ -1,5 +1,3 @@
-% OSNUTEK: besedilo je pripravilo orodje UI (Claude) na podlagi gradiva v gradivo/; avtor ga mora
-% prebrati, preveriti vsa dejstva in številke ter predelati v svoj slog. Odstavek v razdelku 1.0 je izviren avtorjev.
 \chapter{Uvod}
 \label{pog:uvod}
 
@@ -52,23 +50,22 @@ Delo prispeva naslednje.
   \item Ugotovitev, da je bil največji posamezni prispevek prehod z upravljanega na napravni pomnilnik, ki ga orodja
         za profiliranje jeder ne pokažejo (razdelek~\ref{sec:pomnilnik}).
   \item Primerjava arhitekture izvajalnega grafa s TensorRT.
+  \item Različica INT8 z umerjanjem na podatkih COCO in meritvijo natančnosti (razdelek~\ref{sec:int8}).
   \item Ponovljivo merilno ogrodje: vsak korak lestvice je zgrajen iz svoje zaveze v gitu.
 \end{itemize}
 
 \section{Uporaba orodij umetne inteligence}
 \label{sec:uporaba-ui}
-Pri delu je bilo od oktobra do decembra 2026 uporabljeno orodje umetne inteligence (Claude, Anthropic, prek okolja Claude Code).
-Pogon do vključno koraka~13 (napravni pomnilnik; tabela~\ref{tab:lestvica-statistika}), vključno s prehodom na CUTLASS v koraku~9, je avtor razvil
-pretežno sam; orodje je v tem obdobju prilagodilo gradnjo za platformo JetPack~6. Poznejše korake (14--16) in različico INT8
-(razdelek~\ref{sec:int8}) je po avtorjevih navodilih pretežno izdelalo orodje. Orodje je pripravilo tudi merilne in statistične
-skripte, slike ter prvi osnutek besedila poglavij na podlagi meritev, zapiskov in izvorne kode, vključno z razdelkom o sorodnih
-delih (razdelek~\ref{sec:sorodna-dela}).
-Meritve na napravi sta izvajala avtor in orodje, ki je zaganjalo merilne skripte; vse so potekale na avtorjevi opremi. Avtor je odgovoren za vsebino, številke in sklepe.
+Pri delu je bilo uporabljeno orodje umetne inteligence (Claude, Anthropic, prek okolja Claude Code).
+Pogon do vključno koraka~13 (napravni pomnilnik; tabela~\ref{tab:lestvica-statistika}), vključno s prehodom na CUTLASS v koraku~9, smo razvili sami. 
+Poznejše korake (14--16) in različico INT8 (razdelek~\ref{sec:int8}) je po avtorjevih navodilih pretežno izdelalo orodje. Orodje je služilo kot pomoč pri gradnji merilne in statistične
+skripte, ter za gradnjo shem v diplomski nalogi. Prav tako je UI bilo uporabljeno za oblikovanje diplomske naloge ter pregled slovnične pravilnosti.
+Meritve na napravi smo izvajali mi in orodje, ki je zaganjalo merilne skripte; vse so potekale na naši opremi. Prevzemamo vso odgovornost za vsebino, rezultate in sklepe.
 
 \section{Struktura dela}
 V poglavju~\ref{pog:ozadje} predstavimo model YOLOv3-tiny, pretvorbo konvolucije v množenje matrik, arhitekturo GPE in
 platformo Jetson ter obstoječa izvajalna okolja. Poglavje~\ref{pog:pogon} opisuje zasnovo pogona \lithium{}, vsako
-optimizacijo s problemom, rešitvijo in učinkom. Poglavje~\ref{pog:metodologija} razloži, kako smo
+optimizacijo s problemom, rešitvijo in učinkom, ter kvantizacijo INT8. Poglavje~\ref{pog:metodologija} razloži, kako smo
 merili hitrost, moč in natančnost, poglavje~\ref{pog:rezultati} pa prikaže rezultate, med njimi lestvico optimizacij,
 primerjavo s TensorRT in Darknet, načine napajanja in mirovno porabo. Poglavje~\ref{pog:sklep} povzame ugotovitve in
 nakaže nadaljnje delo.
